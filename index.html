@@ -6,7 +6,7 @@
   <title>JLR Finanças — Controle Pessoal</title>
   <meta name="theme-color" content="#000000">
   <link rel="manifest" href="manifest.json">
-  <link rel="apple-touch-icon" href="assets/logo.png">
+  <link rel="apple-touch-icon" href="logo.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
@@ -593,7 +593,7 @@
 <!-- ===================== AUTH SCREEN ===================== -->
 <div id="authScreen">
   <div class="auth-box">
-    <img src="assets/logo.png" alt="JLR Finanças" style="display:block;width:200px;height:auto;margin:0 auto 20px">
+    <img src="logo.png" alt="JLR Finanças" style="display:block;width:200px;height:auto;margin:0 auto 20px">
     <h2>JLR Finanças</h2>
     <p class="subtitle">Controle Pessoal</p>
     <div class="auth-error" id="authError"></div>
@@ -669,7 +669,7 @@
     <aside class="sidebar" id="sidebar">
       <button class="sidebar-close-btn" onclick="toggleSidebar(false)">&times;</button>
       <div class="sidebar-brand">
-        <img src="assets/logo.png?v=2" alt="Logo" style="width:calc(100% - 24px);height:auto;object-fit:contain;display:block;margin:0 auto">
+        <img src="logo.png?v=2" alt="Logo" style="width:calc(100% - 24px);height:auto;object-fit:contain;display:block;margin:0 auto">
       </div>
       <nav class="sidebar-nav">
         <div class="nav-label">Principal</div>
@@ -1075,10 +1075,10 @@ function getCatInfo(catId) { return S.categories.find(c => c.id === catId) || { 
 function getCardInfo(cardId) { return S.creditCards.find(c => c.id === cardId) || null; }
 
 const BANK_LOGOS = {
-  'bradesco': 'assets/Bradesco.png',
-  'inter': 'assets/Inter.png',
-  'mercado pago': 'assets/Mercado Pago.png',
-  'nubank': 'assets/Nubank.png'
+  'bradesco': 'bradesco.png',
+  'inter': 'inter.png',
+  'mercado pago': 'mercado pago.png',
+  'nubank': 'nubank.png'
 };
 
 function getBankLogo(name) {
