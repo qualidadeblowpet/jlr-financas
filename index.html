@@ -1150,8 +1150,18 @@ function showAuthError(msg) {
   err.style.display = 'block';
 }
 
+function clearStaleInteraction() {
+  [localStorage, sessionStorage].forEach(st => {
+    Object.keys(st).filter(k => k.indexOf('interaction.status') > -1).forEach(k => st.removeItem(k));
+  });
+}
+
 async function doLogin() {
-  try { await msalApp.loginRedirect({ scopes: MS_SCOPES }); }
+  try {
+    await msalApp.initialize();
+    clearStaleInteraction();
+    await msalApp.loginRedirect({ scopes: MS_SCOPES });
+  }
   catch (e) { showAuthError('Erro ao entrar: ' + (e.message || e)); }
 }
 
@@ -1206,8 +1216,11 @@ async function checkSession() {
       msalApp.setActiveAccount(account);
       S.user = { id: account.localAccountId, email: account.username };
       await enterApp();
+    } else {
+      clearStaleInteraction();
     }
   } catch (e) {
+    clearStaleInteraction();
     console.error('Erro ao verificar sessão:', e.message);
     showAuthError('Erro no login: ' + (e.message || e));
   }
