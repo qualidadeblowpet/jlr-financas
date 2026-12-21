@@ -3235,7 +3235,7 @@ async function impBuildRows(parsed, ext, keepInv) {
   const alias = impAliases();
   const pairs = [];
   rows.forEach(row => {
-    row.pool = S.transactions.filter(t => !t.paid && t.type === row.type && !usedTx.has(t.id) && (isCard ? (t.credit_card_id === IMP.cardId && t.invoice_month === IMP.invMonth) : !t.credit_card_id));
+    row.pool = S.transactions.filter(t => !t.paid && t.type === row.type && !usedTx.has(t.id) && (isCard ? (t.credit_card_id === IMP.cardId && t.invoice_month === IMP.invMonth) : (!t.credit_card_id && t.due_date.slice(0, 7) === row.date.slice(0, 7))));
     const reg = regRefs.get(row.ref);
     if (reg) { row.action = 'ignore'; row.locked = true; row.note = 'Já importado antes' + (reg.status === 'ignorado' ? ' (ignorado)' : ''); return; }
     // pagamento de fatura (só no extrato da conta): pelo nome do cartão ou por valor igual ao total de uma fatura em aberto
@@ -3321,7 +3321,7 @@ function impScore(row, t, tol, alias) {
 
 function impOptionsFor(row) {
   const used = new Set(IMP.rows.filter(r => r !== row && r.action === 'assoc' && r.targetId).map(r => r.targetId));
-  const pool = (row.pool || []).filter(t => IMP.mode === 'card' || impDayDiff(row.date, t.due_date) <= 62 || t.id === row.targetId);
+  const pool = (row.pool || []).filter(t => IMP.mode === 'card' || t.due_date.slice(0, 7) === row.date.slice(0, 7) || t.id === row.targetId);
   return pool.sort((a, b) => Math.abs(Number(a.amount) - row.amount) - Math.abs(Number(b.amount) - row.amount)).map(t => ({ t, used: used.has(t.id) }));
 }
 const impBRL = v => 'R$ ' + Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -3364,7 +3364,7 @@ function impSet(i, field, val) {
   const row = IMP.rows[i]; row[field] = val;
   if (field === 'action') { if (val === 'assoc' && !row.targetId) { const o = impOptionsFor(row).filter(x => !x.used)[0]; if (o) row.targetId = o.t.id; } if (val === 'invoice' && !row.cardId) { const card = S.creditCards[0]; } }
   if (field === 'cardId') row.invMonth = impGuessInvoice(val, row.amount, row.date);
-  if (field === 'type') { row.categoryId = ''; row.pool = S.transactions.filter(t => !t.paid && t.type === val && (IMP.mode === 'card' ? (t.credit_card_id === IMP.cardId && t.invoice_month === IMP.invMonth) : !t.credit_card_id)); }
+  if (field === 'type') { row.categoryId = ''; row.pool = S.transactions.filter(t => !t.paid && t.type === val && (IMP.mode === 'card' ? (t.credit_card_id === IMP.cardId && t.invoice_month === IMP.invMonth) : (!t.credit_card_id && t.due_date.slice(0, 7) === row.date.slice(0, 7)))); }
   document.getElementById('impRow' + i).outerHTML = impRowHTML(row);
   impRenderBars();
 }
@@ -3407,11 +3407,11 @@ async function impConfirm(btn) {
         const diff = Math.abs(r.amount - Number(t.amount)) > 0.004;
         const stamp = (isCard ? 'Conferido na fatura' : 'Conciliado com extrato') + (diff ? ' (previsto ' + impBRL(t.amount) + ')' : '');
         upd.notes = ((t.notes ? t.notes + ' | ' : '') + stamp).slice(0, 250);
-        reqs.push({ method: 'PATCH', url: itemsPath('transactions') + '/' + SPID.transactions.get(t.id) + '/fields', body: { fields: toFields('transactions', upd, false) } });
+        reqs.push({ method: 'PATCH', url: itemsPath('transactions') + '/' + SPID.transactions.get(t.id) + '/fields', body: toFields('transactions', upd, false) });
         regs.push({ ...base, status: 'associado', tx_id: t.id });
         impSaveAlias(impKey(r.desc), { desc: t.description });
       } else if (r.action === 'invoice') {
-        S.transactions.filter(t => !t.paid && t.credit_card_id === r.cardId && t.invoice_month === r.invMonth).forEach(t => reqs.push({ method: 'PATCH', url: itemsPath('transactions') + '/' + SPID.transactions.get(t.id) + '/fields', body: { fields: toFields('transactions', { paid: true, payment_date: r.date }, false) } }));
+        S.transactions.filter(t => !t.paid && t.credit_card_id === r.cardId && t.invoice_month === r.invMonth).forEach(t => reqs.push({ method: 'PATCH', url: itemsPath('transactions') + '/' + SPID.transactions.get(t.id) + '/fields', body: toFields('transactions', { paid: true, payment_date: r.date }, false) }));
         regs.push({ ...base, status: 'fatura', tx_id: '' });
       } else {
         const id = generateId();
@@ -3423,7 +3423,7 @@ async function impConfirm(btn) {
         impSaveAlias(impKey(r.desc), { cat: r.categoryId || undefined });
       }
     }
-    if (reqs.length) { const res = await gBatch(reqs); const bad = res.filter(x => !x || x.status >= 300); if (bad.length) throw new Error(bad.length + ' atualização(ões) falharam. Nada foi registrado como importado; confira e tente de novo.'); }
+    if (reqs.length) { const res = await gBatch(reqs); const bad = res.filter(x => !x || x.status >= 300); if (bad.length) { const em = bad[0] && bad[0].body && bad[0].body.error ? bad[0].body.error.message : ''; throw new Error(bad.length + ' atualização(ões) falharam' + (em ? ' (' + em.slice(0, 120) + ')' : '') + '. Nada foi registrado como importado; confira e tente de novo.'); } }
     if (newTx.length) await insertMany('transactions', newTx);
     await insertMany('imports', regs.map(g => ({ ...g, id: generateId() })));
     await Promise.all([loadTransactions(), loadImports()]);
