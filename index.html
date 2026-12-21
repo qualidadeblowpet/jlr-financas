@@ -1029,7 +1029,7 @@
 // ==========================================
 const MS_CLIENT_ID = 'f518fc60-a544-45d1-89a9-97e9f6b523ad';
 const MS_TENANT_ID = 'b38f2dcb-4251-4b93-977a-f469eb315033';
-const MS_SCOPES = ['User.Read', 'Files.ReadWrite.All', 'Sites.ReadWrite.All'];
+const MS_SCOPES = ['Files.ReadWrite', 'User.Read', 'Sites.Manage.All'];   // mesmas permissões do Sistema da Qualidade
 const GRAPH = 'https://graph.microsoft.com/v1.0';
 const msalApp = new msal.PublicClientApplication({
   auth: { clientId: MS_CLIENT_ID, authority: 'https://login.microsoftonline.com/' + MS_TENANT_ID, redirectUri: window.location.origin + window.location.pathname },
@@ -1187,7 +1187,7 @@ async function enterApp() {
     document.getElementById('authScreen').style.display = 'flex';
     document.getElementById('appScreen').style.display = 'none';
     let msg = 'Erro ao conectar às Listas: ' + (e.message || e);
-    if (e.status === 403 || e.status === 401) msg += ' — Falta liberar a permissão "Sites.ReadWrite.All" no registro do app no Azure (e dar o consentimento).';
+    if (e.status === 403 || e.status === 401) msg += ' — Falta liberar a permissão "Sites.Manage.All" para esta conta.';
     showAuthError(msg);
     return;
   }
