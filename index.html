@@ -586,6 +586,29 @@
     .month-picker-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:16px}
     .month-picker-grid select,.month-picker-grid input{padding:10px 14px;border:1px solid var(--border-light);border-radius:var(--radius-xs);font-size:14px;font-family:inherit;background:var(--surface-2);color:var(--text)}
     .month-picker-grid select:focus,.month-picker-grid input:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 3px rgba(10,132,255,.2)}
+    /* ============ IMPORTAR EXTRATO ============ */
+    .imp-setup{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;align-items:end}
+    .imp-setup .form-group{margin-bottom:0}
+    .imp-help{font-size:13px;color:var(--text-secondary);line-height:1.5;margin-bottom:16px}
+    .imp-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:14px 18px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);margin-bottom:14px}
+    .imp-bar .imp-counts{font-size:13px;color:var(--text-secondary)}
+    .imp-bar .imp-counts b{color:var(--text);font-weight:500}
+    .imp-row{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-sm);padding:12px 14px;margin-bottom:8px;display:grid;grid-template-columns:minmax(220px,1.1fr) minmax(260px,1.4fr);gap:14px;align-items:start}
+    .imp-row.is-ignore{opacity:.55}
+    .imp-row.is-assoc{border-left:3px solid var(--blue)}
+    .imp-row.is-new{border-left:3px solid var(--green)}
+    .imp-row.is-invoice{border-left:3px solid var(--purple)}
+    .imp-main{display:flex;gap:12px;align-items:flex-start}
+    .imp-date{font-size:12px;color:var(--text-secondary);min-width:44px;padding-top:2px}
+    .imp-desc{flex:1;font-size:14px;word-break:break-word}
+    .imp-desc small{display:block;font-size:11px;color:var(--orange);margin-top:2px}
+    .imp-amt{font-size:14px;white-space:nowrap}
+    .imp-amt.expense{color:var(--red)}.imp-amt.income{color:var(--green-light)}
+    .imp-ctl select,.imp-ctl input{width:100%;padding:8px 10px;border:1px solid var(--border-light);border-radius:var(--radius-xs);font-size:13px;font-family:inherit;background:var(--surface-2);color:var(--text);margin-bottom:6px}
+    .imp-ctl .imp-note{font-size:12px;color:var(--text-secondary)}
+    .imp-ctl .imp-diff{font-size:12px;color:var(--blue)}
+    .imp-result{padding:14px 18px;background:var(--green-bg);color:var(--green-light);border-radius:var(--radius-sm);margin-bottom:14px;font-size:14px;display:none}
+    @media(max-width:768px){.imp-row{grid-template-columns:1fr}}
   </style>
 </head>
 <body>
@@ -684,6 +707,10 @@
         <div class="nav-item" data-page="creditcards" onclick="navigateTo('creditcards')">
           <span class="icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg></span>
           <span>Cartões de Crédito</span>
+        </div>
+        <div class="nav-item" data-page="import" onclick="navigateTo('import')">
+          <span class="icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></span>
+          <span>Importar extrato</span>
         </div>
         <div class="nav-label">Sistema</div>
         <div class="nav-item" data-page="settings" onclick="navigateTo('settings')">
@@ -864,6 +891,30 @@
       </div>
 
       <!-- SETTINGS -->
+      <!-- IMPORTAR EXTRATO -->
+      <div class="page" id="page-import">
+        <h1 class="page-title">Importar extrato</h1>
+        <div class="imp-result" id="impResult"></div>
+        <div class="section">
+          <div class="section-body">
+            <p class="imp-help">Envie o extrato da conta ou a fatura do cartão (<b>OFX, CSV ou PDF</b>). Nada é gravado agora: primeiro você confere cada linha e escolhe se ela <b>corresponde a um lançamento previsto</b>, entra como <b>novo</b> ou é <b>ignorada</b>. Só entram os lançamentos efetivados do arquivo (linhas de saldo são descartadas).</p>
+            <div class="imp-setup">
+              <div class="form-group"><label>Tipo do arquivo</label>
+                <select id="impMode" onchange="impModeChanged()"><option value="account">Extrato da conta corrente</option><option value="card">Fatura de cartão de crédito</option></select></div>
+              <div class="form-group" id="impCardGroup" style="display:none"><label>Cartão da fatura</label><select id="impCard"></select></div>
+              <div class="form-group"><label>Tolerância de valor (%)</label><input type="number" id="impTol" value="20" min="0" max="100"></div>
+              <div class="form-group"><label>Arquivo</label><input type="file" id="impFile" accept=".ofx,.csv,.pdf,.txt" onchange="impReadFile(event)"></div>
+            </div>
+            <div class="imp-note" id="impStatus" style="margin-top:12px;font-size:13px;color:var(--text-secondary)"></div>
+          </div>
+        </div>
+        <div id="impReview" style="display:none">
+          <div class="imp-bar" id="impBarTop"></div>
+          <div id="impRows"></div>
+          <div class="imp-bar" id="impBarBottom"></div>
+        </div>
+      </div>
+
       <div class="page" id="page-settings">
         <h1 class="page-title">Configurações</h1>
         <div class="section">
@@ -1191,7 +1242,7 @@ async function enterApp() {
   showLoading();
   try {
     await ensureLists();
-    await Promise.all([loadCategories(), loadCreditCards(), loadTransactions()]);
+    await Promise.all([loadCategories(), loadCreditCards(), loadTransactions(), loadImports()]);
   } catch (e) {
     hideLoading();
     document.getElementById('authScreen').style.display = 'flex';
@@ -1283,9 +1334,10 @@ const T = 'text', N = 'number', B = 'boolean', M = 'memo';
 const ENT = {
   transactions: { list: 'JLR_Transacoes', fields: { type: T, description: T, amount: N, due_date: T, paid: B, payment_date: T, category_id: T, credit_card_id: T, payment_method: T, recurrence: T, recurrence_group_id: T, installment_number: N, installment_total: N, notes: M, invoice_month: T, created_at: T } },
   categories: { list: 'JLR_Categorias', fields: { name: T, type: T, color: T, created_at: T } },
+  imports: { list: 'JLR_Importados', fields: { ref: T, date: T, amount: N, description: T, source: T, status: T, tx_id: T, created_at: T } },
   cards: { list: 'JLR_Cartoes', fields: { name: T, brand: T, last_digits: T, limit_value: N, close_day: N, due_day: N, color: T, created_at: T } }
 };
-const SPID = { transactions: new Map(), categories: new Map(), cards: new Map() };
+const SPID = { transactions: new Map(), categories: new Map(), cards: new Map(), imports: new Map() };
 const col = f => 'jlr_' + f;
 
 function colDef(f, t) {
@@ -1552,6 +1604,7 @@ function refreshCurrentPage(page) {
     case 'transactions': renderTransactions(); break;
     case 'creditcards': renderCreditCards(); break;
     case 'settings': renderSettings(); break;
+    case 'import': renderImportPage(); break;
   }
   refreshCardDetail();
   applyMobileTableLabels();
@@ -2854,6 +2907,394 @@ document.addEventListener('click', function(e) {
   if (!tr || !tr.closest('.table-wrapper table tbody')) return;
   toggleAccordion(tr);
 });
+
+// ==========================================
+// IMPORTAR EXTRATO / FATURA (OFX, CSV, PDF) COM CONFERÊNCIA
+// ==========================================
+const IMP = { mode: 'account', cardId: '', rows: [], fileName: '', source: '' };
+S.imports = [];
+
+const impCents = n => Math.round(Number(n) * 100);
+const impNorm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+const IMP_STOP = new Set(['de','do','da','dos','das','pix','compra','compras','pagamento','pagto','pgto','debito','credito','transferencia','transf','enviada','recebida','ted','doc','com','para','por','ltda','sa','cartao','ref','nr','num']);
+const impTokens = s => impNorm(s).split(' ').filter(w => w.length >= 3 && !IMP_STOP.has(w) && !/^\d+$/.test(w));
+function impHash(s) { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0; return h.toString(36); }
+function impFmtDate(d) { return d ? d.split('-').reverse().join('/') : ''; }
+function impDayDiff(a, b) { return Math.abs((new Date(a + 'T00:00:00') - new Date(b + 'T00:00:00')) / 86400000); }
+function impAliases() { try { return JSON.parse(localStorage.getItem('jlr_alias_' + S.user.id) || '{}'); } catch (e) { return {}; } }
+function impSaveAlias(key, val) { if (!key) return; const a = impAliases(); a[key] = { ...(a[key] || {}), ...val }; try { localStorage.setItem('jlr_alias_' + S.user.id, JSON.stringify(a)); } catch (e) {} }
+const impKey = desc => impTokens(desc).slice(0, 3).join(' ');
+
+function parseBR(str) {
+  let s = String(str == null ? '' : str).trim();
+  if (!s) return NaN;
+  let neg = false;
+  if (/^\(.*\)$/.test(s)) { neg = true; s = s.slice(1, -1); }
+  if (/-$/.test(s)) { neg = true; s = s.slice(0, -1); }
+  if (/^-/.test(s)) { neg = true; s = s.slice(1); }
+  s = s.replace(/R\$|\s/g, '').replace(/^[+-]/, '');
+  if (s.indexOf(',') > -1 && s.indexOf('.') > -1) { s = s.lastIndexOf(',') > s.lastIndexOf('.') ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, ''); }
+  else if (s.indexOf(',') > -1) s = s.replace(',', '.');
+  else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+  const v = parseFloat(s);
+  return isNaN(v) ? NaN : (neg ? -v : v);
+}
+function parseDateAny(s) {
+  s = String(s || '').trim();
+  let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/); if (m) return m[1] + '-' + m[2] + '-' + m[3];
+  m = s.match(/^(\d{2})[\/.\-](\d{2})[\/.\-](\d{4})/); if (m) return m[3] + '-' + m[2] + '-' + m[1];
+  m = s.match(/^(\d{2})[\/.\-](\d{2})[\/.\-](\d{2})\b/); if (m) return '20' + m[3] + '-' + m[2] + '-' + m[1];
+  m = s.match(/^(\d{4})(\d{2})(\d{2})/); if (m) return m[1] + '-' + m[2] + '-' + m[3];
+  return null;
+}
+
+async function impDecode(file) {
+  const buf = await file.arrayBuffer();
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); }
+  catch (e) { return new TextDecoder('windows-1252').decode(buf); }
+}
+
+function parseOFX(txt) {
+  const rows = [];
+  const re = /<STMTTRN>([\s\S]*?)(?=<\/STMTTRN>|<STMTTRN>|<\/BANKTRANLIST>)/gi;
+  const tag = (b, n) => { const m = b.match(new RegExp('<' + n + '>([^<\\r\\n]*)', 'i')); return m ? m[1].trim() : ''; };
+  let m;
+  while ((m = re.exec(txt))) {
+    const b = m[1];
+    const date = parseDateAny(tag(b, 'DTPOSTED'));
+    const amount = parseFloat(tag(b, 'TRNAMT').replace(',', '.'));
+    const desc = tag(b, 'MEMO') || tag(b, 'NAME');
+    if (date && !isNaN(amount)) rows.push({ date, amount, desc, fitid: tag(b, 'FITID') });
+  }
+  return { rows, isCard: /<CREDITCARDMSGSRSV1>|<CCSTMTRS>/i.test(txt), explicitSign: true };
+}
+
+function impSplitCSV(text) {
+  const first = text.split(/\r?\n/).slice(0, 15).join('\n');
+  const cnt = c => (first.match(new RegExp(c === '\t' ? '\\t' : '\\' + c, 'g')) || []).length;
+  const delim = [';', ',', '\t'].sort((a, b) => cnt(b) - cnt(a))[0];
+  const rows = []; let row = [], cur = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c; }
+    else if (c === '"') q = true;
+    else if (c === delim) { row.push(cur); cur = ''; }
+    else if (c === '\n') { row.push(cur); rows.push(row); row = []; cur = ''; }
+    else if (c !== '\r') cur += c;
+  }
+  if (cur !== '' || row.length) { row.push(cur); rows.push(row); }
+  return rows.filter(r => r.some(x => x.trim() !== ''));
+}
+function parseCSV(text) {
+  text = text.replace(/^\uFEFF/, '');
+  const all = impSplitCSV(text);
+  let hi = -1;
+  for (let i = 0; i < Math.min(all.length, 20); i++) {
+    const h = all[i].map(impNorm);
+    if (h.some(x => /^data|^date/.test(x)) && h.some(x => /valor|amount|debito|credito|quantia/.test(x))) { hi = i; break; }
+  }
+  const out = [];
+  let iDate = -1, iAmt = -1, iDeb = -1, iCred = -1, iDesc = [];
+  if (hi >= 0) {
+    const h = all[hi].map(impNorm);
+    iDate = h.findIndex(x => /^data|^date/.test(x));
+    iAmt = h.findIndex(x => /^valor|^amount|^quantia/.test(x));
+    iDeb = h.findIndex(x => /^debito/.test(x)); iCred = h.findIndex(x => /^credito/.test(x));
+    iDesc = h.map((x, k) => /descri|histor|lancamento|titulo|title|estabelecimento|memo|^nome/.test(x) && !/^data/.test(x) ? k : -1).filter(k => k >= 0);
+  } else {
+    const sample = all.slice(0, 10);
+    const cols = Math.max(...sample.map(r => r.length));
+    for (let c = 0; c < cols; c++) {
+      const vals = sample.map(r => r[c] || '');
+      if (iDate < 0 && vals.filter(v => parseDateAny(v)).length >= vals.length / 2) iDate = c;
+      else if (iAmt < 0 && vals.filter(v => !isNaN(parseBR(v)) && /\d,\d{2}|\d\.\d{2}$/.test(v.trim())).length >= vals.length / 2) iAmt = c;
+    }
+    const best = Math.max(...Array.from({ length: cols }, (_, c) => Math.max(...sample.map(r => (r[c] || '').length))));
+    for (let c = 0; c < cols; c++) if (c !== iDate && c !== iAmt && sample.some(r => (r[c] || '').length === best)) { iDesc = [c]; break; }
+    hi = -1;
+  }
+  if (iDate < 0 || (iAmt < 0 && iDeb < 0 && iCred < 0)) return { rows: [], error: 'Não consegui identificar as colunas de data e valor no CSV.' };
+  for (const r of all.slice(hi + 1)) {
+    const date = parseDateAny(r[iDate]); if (!date) continue;
+    let amount;
+    if (iAmt >= 0) amount = parseBR(r[iAmt]);
+    else { const d = parseBR(r[iDeb]), c = parseBR(r[iCred]); amount = !isNaN(c) && c ? Math.abs(c) : (!isNaN(d) && d ? -Math.abs(d) : NaN); }
+    if (isNaN(amount)) continue;
+    const desc = [...new Set(iDesc.map(k => (r[k] || '').trim()).filter(Boolean))].join(' - ');
+    out.push({ date, amount, desc });
+  }
+  return { rows: out, explicitSign: false };
+}
+
+let _pdfjs = null;
+async function impLoadPdfJs() {
+  if (_pdfjs) return _pdfjs;
+  await new Promise((ok, fail) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js'; s.onload = ok; s.onerror = () => fail(new Error('Não consegui carregar o leitor de PDF.')); document.head.appendChild(s); });
+  window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+  _pdfjs = window.pdfjsLib; return _pdfjs;
+}
+async function impPdfLines(file) {
+  const lib = await impLoadPdfJs();
+  const task = lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) });
+  task.onPassword = (cb, reason) => { const p = prompt(reason === 2 ? 'Senha incorreta. Digite a senha do PDF:' : 'Este PDF tem senha. Digite a senha:'); if (p == null) task.destroy(); else cb(p); };
+  const pdf = await task.promise;
+  const lines = [];
+  for (let p = 1; p <= pdf.numPages; p++) {
+    const tc = await (await pdf.getPage(p)).getTextContent();
+    const groups = new Map();
+    tc.items.forEach(it => { if (!it.str || !it.str.trim()) return; const y = Math.round(it.transform[5] / 3); if (!groups.has(y)) groups.set(y, []); groups.get(y).push(it); });
+    [...groups.entries()].sort((a, b) => b[0] - a[0]).forEach(([, its]) => {
+      its.sort((a, b) => a.transform[4] - b.transform[4]);
+      let s = '', prevEnd = null;
+      its.forEach(it => { const x = it.transform[4]; if (prevEnd !== null && x - prevEnd > 1.5) s += ' '; s += it.str; prevEnd = x + (it.width || 0); });
+      lines.push(s.replace(/\s+/g, ' ').trim());
+    });
+  }
+  return lines;
+}
+function parsePDFLines(lines) {
+  const MES = { jan: 1, fev: 2, mar: 3, abr: 4, mai: 5, jun: 6, jul: 7, ago: 8, set: 9, out: 10, nov: 11, dez: 12 };
+  const today = new Date(); const out = []; let lastDate = null;
+  const mk = (dd, mm, yy) => {
+    let y = yy ? (String(yy).length === 2 ? 2000 + +yy : +yy) : today.getFullYear();
+    let d = y + '-' + String(mm).padStart(2, '0') + '-' + String(dd).padStart(2, '0');
+    if (!yy && new Date(d + 'T00:00:00') - today > 45 * 86400000) d = (y - 1) + d.slice(4);
+    return d;
+  };
+  const money = /(-|\()?\s?(?:R\$\s?)?(\d{1,3}(?:\.\d{3})*|\d+),(\d{2})\)?(-)?(?:\s?([CD])\b)?/g;
+  for (let ln of lines) {
+    let date = null, rest = ln, hadDate = false, m;
+    if ((m = ln.match(/^(\d{2})[\/.](\d{2})(?:[\/.](\d{2,4}))?\s+(.*)$/))) { date = mk(m[1], m[2], m[3]); rest = m[4]; hadDate = true; }
+    else if ((m = ln.match(/^(\d{1,2})\s+(jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)[a-z]*\.?\s*(?:de\s+)?(\d{4})?\s+(.*)$/i))) { date = mk(m[1], MES[m[2].toLowerCase()], m[3]); rest = m[4]; hadDate = true; }
+    if (hadDate) lastDate = date; else { if (!lastDate || !/^[A-Za-zÀ-ú]/.test(ln)) continue; date = lastDate; }
+    if (/\bsaldo\b|total|limite|encargos|juros|vencimento|pagamento m[ií]nimo/i.test(rest) && !hadDate) continue;
+    const ms = [...rest.matchAll(money)];
+    if (!ms.length) continue;
+    const mm = ms[0];
+    const desc = rest.slice(0, mm.index).replace(/\s+/g, ' ').trim();
+    if (!desc || /\bsaldo\b/i.test(desc)) continue;
+    let val = parseFloat(mm[2].replace(/\./g, '') + '.' + mm[3]);
+    let explicit = null;
+    if (mm[1] || mm[4] || mm[5] === 'D') explicit = -1; else if (mm[5] === 'C') explicit = 1;
+    const inst = desc.match(/(?:parc(?:ela)?\.?\s*)?(\d{1,2})\s*\/\s*(\d{1,2})\s*$/i);
+    out.push({ date, amount: explicit === -1 ? -val : val, desc, signKnown: explicit !== null, pdf: true });
+  }
+  return out;
+}
+
+async function impReadFile(ev) {
+  const f = ev.target.files[0]; if (!f) return;
+  const st = document.getElementById('impStatus');
+  IMP.mode = document.getElementById('impMode').value; IMP.cardId = document.getElementById('impCard').value; IMP.fileName = f.name;
+  if (IMP.mode === 'card' && !IMP.cardId) { st.textContent = 'Escolha o cartão da fatura primeiro.'; ev.target.value = ''; return; }
+  st.textContent = 'Lendo ' + f.name + '…'; showLoading();
+  try {
+    let parsed; const name = f.name.toLowerCase();
+    if (name.endsWith('.pdf')) { const lines = await impPdfLines(f); parsed = { rows: parsePDFLines(lines), explicitSign: false, pdf: true }; }
+    else { const txt = await impDecode(f); parsed = (name.endsWith('.ofx') || /<OFX>|OFXHEADER/i.test(txt.slice(0, 500))) ? parseOFX(txt) : parseCSV(txt); }
+    if (parsed.error) throw new Error(parsed.error);
+    parsed.rows = parsed.rows.filter(r => !/\bsaldo\b/i.test(r.desc || ''));
+    if (!parsed.rows.length) throw new Error('Não encontrei lançamentos neste arquivo. Se for PDF, ele precisa ter texto (não pode ser foto/escaneado).');
+    await impBuildRows(parsed, f.name.split('.').pop().toLowerCase());
+    st.textContent = parsed.rows.length + ' lançamentos lidos de ' + f.name + '. Confira abaixo antes de confirmar.';
+  } catch (e) { console.error(e); st.textContent = 'Erro: ' + (e.message || e); document.getElementById('impReview').style.display = 'none'; }
+  hideLoading(); ev.target.value = '';
+}
+
+async function impBuildRows(parsed, ext) {
+  const isCard = IMP.mode === 'card';
+  // meses cobertos: garante que as despesas fixas do mês existam antes de comparar
+  const months = [...new Set(parsed.rows.map(r => r.date.slice(0, 7)))];
+  for (const ym of months) { const [y, m] = ym.split('-').map(Number); try { await ensureFixedTransactionsForMonth(y, m - 1); } catch (e) {} }
+  // sinal que representa "compra" no cartão
+  let purchaseSign = -1;
+  if (isCard && !parsed.explicitSign) { const pos = parsed.rows.filter(r => r.amount > 0).length; purchaseSign = pos >= parsed.rows.length / 2 ? 1 : -1; }
+  const seen = {};
+  const regRefs = new Map(S.imports.map(r => [r.ref, r]));
+  const rows = parsed.rows.map((r, i) => {
+    let type, amt = Math.abs(r.amount);
+    if (isCard) type = (r.amount * purchaseSign > 0 || (parsed.pdf && !r.signKnown)) ? 'expense' : 'income';
+    else if (parsed.pdf && !r.signKnown) type = /sal[aá]rio|recebid|rendiment|estorno|dep[oó]sito|cr[eé]dito em conta/i.test(r.desc) ? 'income' : 'expense';
+    else type = r.amount < 0 ? 'expense' : 'income';
+    const base = impHash([IMP.mode, IMP.cardId, r.date, impCents(amt), impNorm(r.desc), r.fitid || ''].join('|'));
+    seen[base] = (seen[base] || 0) + 1;
+    const inst = (r.desc || '').match(/(\d{1,2})\s*\/\s*(\d{1,2})\s*$/);
+    return { i, date: r.date, desc: r.desc || '(sem descrição)', amount: amt, type, ref: base + '#' + seen[base], action: 'new', targetId: '', categoryId: '', newDesc: (r.desc || '').trim(), cardId: '', invMonth: '', note: '', options: [], score: 0, inst: inst && +inst[2] > 1 && +inst[1] <= +inst[2] ? { n: +inst[1], total: +inst[2] } : null };
+  });
+  const usedTx = new Set(S.imports.map(x => x.tx_id).filter(Boolean));
+  const tol = Math.max(0, parseFloat(document.getElementById('impTol').value) || 20) / 100;
+  const alias = impAliases();
+  const pairs = [];
+  rows.forEach(row => {
+    row.pool = S.transactions.filter(t => !t.paid && t.type === row.type && !usedTx.has(t.id) && (isCard ? t.credit_card_id === IMP.cardId : !t.credit_card_id));
+    const reg = regRefs.get(row.ref);
+    if (reg) { row.action = 'ignore'; row.locked = true; row.note = 'Já importado antes' + (reg.status === 'ignorado' ? ' (ignorado)' : ''); return; }
+    // pagamento de fatura (só no extrato da conta)
+    if (!isCard && row.type === 'expense' && /fatura|cart[aã]o|card|pgto cart|pagto cart/i.test(row.desc)) {
+      const dn = impNorm(row.desc);
+      const card = S.creditCards.find(c => impTokens(c.name).some(t => dn.includes(t)));
+      if (card) { row.action = 'invoice'; row.cardId = card.id; row.invMonth = impGuessInvoice(card.id, row.amount, row.date); }
+    }
+    // já existe lançamento pago igual?
+    if (row.action === 'new') {
+      const dup = S.transactions.find(t => t.paid && t.type === row.type && impCents(t.amount) === impCents(row.amount) && (t.payment_date === row.date || t.due_date === row.date) && (isCard ? t.credit_card_id === IMP.cardId : !t.credit_card_id));
+      if (dup) { row.action = 'ignore'; row.note = 'Já existe lançamento pago igual: ' + dup.description; }
+    }
+    // candidatos previstos
+    if (isCard && row.type === 'income' && /pagamento|pgto|payment|pago/i.test(row.desc)) { row.action = 'ignore'; row.note = 'Pagamento da fatura (não é compra)'; return; }
+    row.pool.forEach(t => { const sc = impScore(row, t, tol, alias); if (sc >= 45) pairs.push({ row, t, sc }); });
+    // categoria sugerida para novos
+    const a = alias[impKey(row.desc)];
+    if (a && a.cat && S.categories.some(c => c.id === a.cat && c.type === row.type)) row.categoryId = a.cat;
+    else { const toks = impTokens(row.desc); const c = S.categories.find(c => c.type === row.type && impTokens(c.name).some(t => toks.includes(t))); if (c) row.categoryId = c.id; }
+  });
+  pairs.sort((a, b) => b.sc - a.sc);
+  const taken = new Set();
+  pairs.forEach(p => { if (p.row.action !== 'new' || p.row.targetId || taken.has(p.t.id)) return; p.row.action = 'assoc'; p.row.targetId = p.t.id; p.row.score = p.sc; p.row.note = ''; taken.add(p.t.id); });
+  IMP.rows = rows;
+  document.getElementById('impReview').style.display = 'block';
+  impRenderAll();
+}
+function impGuessInvoice(cardId, amount, date) {
+  const groups = {};
+  S.transactions.filter(t => !t.paid && t.credit_card_id === cardId && t.invoice_month).forEach(t => { groups[t.invoice_month] = (groups[t.invoice_month] || 0) + Number(t.amount); });
+  let best = '', diff = Infinity;
+  Object.entries(groups).forEach(([m, s]) => { const d = Math.abs(s - amount); if (d < diff) { diff = d; best = m; } });
+  if (best && diff <= amount * 0.03 + 0.5) return best;
+  return date.slice(0, 7);
+}
+function impScore(row, t, tol, alias) {
+  const p = Number(t.amount), rel = Math.abs(row.amount - p) / Math.max(p, 0.01);
+  const lim = t.recurrence === 'installment' ? Math.min(tol, 0.03) : tol;
+  if (rel > lim) return 0;
+  let sc = rel <= 0.005 ? 45 : 45 * (1 - rel / Math.max(lim, 0.0001));
+  const days = impDayDiff(row.date, t.due_date);
+  if (days > 45) return 0;
+  sc += days <= 3 ? 30 : days <= 10 ? 24 : days <= 20 ? 15 : days <= 31 ? 6 : 0;
+  const cat = S.categories.find(c => c.id === t.category_id);
+  const shared = impTokens(row.desc).filter(w => impTokens(t.description + ' ' + (cat ? cat.name : '')).includes(w));
+  let txt = shared.length ? Math.min(25, 12 + 8 * (shared.length - 1)) : 0;
+  const a = alias[impKey(row.desc)]; if (a && a.desc && impNorm(a.desc) === impNorm(t.description)) txt += 25;
+  sc += Math.min(txt, 30);
+  if (row.inst && t.installment_number == row.inst.n && t.installment_total == row.inst.total) sc += 15;
+  return sc;
+}
+
+function impOptionsFor(row) {
+  const used = new Set(IMP.rows.filter(r => r !== row && r.action === 'assoc' && r.targetId).map(r => r.targetId));
+  const pool = (row.pool || []).filter(t => impDayDiff(row.date, t.due_date) <= 62 || t.id === row.targetId);
+  return pool.sort((a, b) => impDayDiff(row.date, a.due_date) - impDayDiff(row.date, b.due_date)).map(t => ({ t, used: used.has(t.id) }));
+}
+const impBRL = v => 'R$ ' + Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+function impRowHTML(row) {
+  const i = row.i;
+  const actions = [['assoc', 'Associar a um previsto'], ['new', 'Lançar como novo'], ['invoice', 'Pagamento de fatura'], ['ignore', 'Ignorar']].filter(a => a[0] !== 'invoice' || IMP.mode === 'account');
+  let detail = '';
+  if (row.action === 'assoc') {
+    const opts = impOptionsFor(row);
+    detail = '<select onchange="impSet(' + i + ',\'targetId\',this.value)"><option value="">Escolha o lançamento previsto…</option>' +
+      opts.map(o => '<option value="' + o.t.id + '"' + (o.t.id === row.targetId ? ' selected' : '') + '>' + (o.used ? '(já usado) ' : '') + escHtml(o.t.description) + ' — ' + impBRL(o.t.amount) + ' — venc. ' + impFmtDate(o.t.due_date) + '</option>').join('') + '</select>';
+    const t = S.transactions.find(x => x.id === row.targetId);
+    if (t) { const d = row.amount - Number(t.amount); detail += '<div class="imp-diff">Previsto ' + impBRL(t.amount) + ' → real ' + impBRL(row.amount) + (Math.abs(d) > 0.004 ? ' (' + (d > 0 ? '+' : '−') + impBRL(Math.abs(d)) + ')' : ' (igual)') + (IMP.mode === 'account' ? '. O previsto será marcado como pago em ' + impFmtDate(row.date) + '.' : '. Será conferido na fatura.') + '</div>'; }
+  } else if (row.action === 'new') {
+    detail = '<input type="text" value="' + escHtml(row.newDesc) + '" onchange="impSet(' + i + ',\'newDesc\',this.value)" placeholder="Descrição">' +
+      '<select onchange="impSet(' + i + ',\'type\',this.value)"><option value="expense"' + (row.type === 'expense' ? ' selected' : '') + '>Despesa</option><option value="income"' + (row.type === 'income' ? ' selected' : '') + '>Receita</option></select>' +
+      '<select onchange="impSet(' + i + ',\'categoryId\',this.value)"><option value="">Sem categoria</option>' + S.categories.filter(c => c.type === row.type).map(c => '<option value="' + c.id + '"' + (c.id === row.categoryId ? ' selected' : '') + '>' + escHtml(c.name) + '</option>').join('') + '</select>';
+  } else if (row.action === 'invoice') {
+    const ms = [...new Set(S.transactions.filter(t => !t.paid && t.credit_card_id === row.cardId && t.invoice_month).map(t => t.invoice_month))].sort();
+    if (row.invMonth && !ms.includes(row.invMonth)) ms.push(row.invMonth);
+    const sum = S.transactions.filter(t => !t.paid && t.credit_card_id === row.cardId && t.invoice_month === row.invMonth).reduce((s, t) => s + Number(t.amount), 0);
+    detail = '<select onchange="impSet(' + i + ',\'cardId\',this.value)"><option value="">Cartão…</option>' + S.creditCards.map(c => '<option value="' + c.id + '"' + (c.id === row.cardId ? ' selected' : '') + '>' + escHtml(c.name) + '</option>').join('') + '</select>' +
+      '<select onchange="impSet(' + i + ',\'invMonth\',this.value)">' + ms.map(m => '<option value="' + m + '"' + (m === row.invMonth ? ' selected' : '') + '>Fatura ' + m.slice(5) + '/' + m.slice(0, 4) + '</option>').join('') + '</select>' +
+      '<div class="imp-diff">As compras não pagas desta fatura (' + impBRL(sum) + ') serão marcadas como pagas em ' + impFmtDate(row.date) + (Math.abs(sum - row.amount) > 0.5 ? '. Atenção: o total da fatura no app difere do valor pago.' : '.') + '</div>';
+  }
+  return '<div class="imp-row is-' + row.action + '" id="impRow' + i + '"><div class="imp-main"><div class="imp-date">' + impFmtDate(row.date).slice(0, 5) + '</div><div class="imp-desc">' + escHtml(row.desc) + (row.note ? '<small>' + escHtml(row.note) + '</small>' : '') + (row.inst ? '<small style="color:var(--text-secondary)">Parcela ' + row.inst.n + '/' + row.inst.total + '</small>' : '') + '</div><div class="imp-amt ' + row.type + '">' + (row.type === 'expense' ? '−' : '+') + impBRL(row.amount) + '</div></div>' +
+    '<div class="imp-ctl"><select onchange="impSet(' + i + ',\'action\',this.value)">' + actions.map(a => '<option value="' + a[0] + '"' + (a[0] === row.action ? ' selected' : '') + '>' + a[1] + '</option>').join('') + '</select>' + detail + '</div></div>';
+}
+function impRenderAll() {
+  document.getElementById('impRows').innerHTML = IMP.rows.map(impRowHTML).join('');
+  impRenderBars();
+}
+function impRenderBars() {
+  const c = a => IMP.rows.filter(r => r.action === a).length;
+  const html = '<div class="imp-counts"><b>' + IMP.rows.length + '</b> linhas · <b>' + c('assoc') + '</b> associar · <b>' + c('new') + '</b> novos · <b>' + c('invoice') + '</b> faturas · <b>' + c('ignore') + '</b> ignoradas</div><div style="display:flex;gap:8px"><button class="btn btn-ghost btn-sm" onclick="impCancel()">Cancelar</button><button class="btn btn-primary btn-sm" onclick="impConfirm(this)">Confirmar importação</button></div>';
+  document.getElementById('impBarTop').innerHTML = html; document.getElementById('impBarBottom').innerHTML = html;
+}
+function impSet(i, field, val) {
+  const row = IMP.rows[i]; row[field] = val;
+  if (field === 'action') { if (val === 'assoc' && !row.targetId) { const o = impOptionsFor(row).filter(x => !x.used)[0]; if (o) row.targetId = o.t.id; } if (val === 'invoice' && !row.cardId) { const card = S.creditCards[0]; } }
+  if (field === 'cardId') row.invMonth = impGuessInvoice(val, row.amount, row.date);
+  if (field === 'type') { row.categoryId = ''; row.pool = S.transactions.filter(t => !t.paid && t.type === val && (IMP.mode === 'card' ? t.credit_card_id === IMP.cardId : !t.credit_card_id)); }
+  document.getElementById('impRow' + i).outerHTML = impRowHTML(row);
+  impRenderBars();
+}
+function impCancel() { IMP.rows = []; document.getElementById('impReview').style.display = 'none'; document.getElementById('impStatus').textContent = 'Importação cancelada. Nada foi gravado.'; }
+function impModeChanged() { document.getElementById('impCardGroup').style.display = document.getElementById('impMode').value === 'card' ? '' : 'none'; }
+function renderImportPage() {
+  const sel = document.getElementById('impCard');
+  const keep = sel.value;
+  sel.innerHTML = '<option value="">Selecionar cartão…</option>' + S.creditCards.map(c => '<option value="' + c.id + '">' + escHtml(c.name) + '</option>').join('');
+  sel.value = keep; impModeChanged();
+}
+
+async function loadImports() { S.imports = await listAll('imports'); }
+
+async function impConfirm(btn) {
+  const rows = IMP.rows;
+  const act = rows.filter(r => r.action !== 'ignore');
+  if (!act.length) { alert('Nenhuma linha para importar.'); return; }
+  const tg = {};
+  for (const r of rows.filter(r => r.action === 'assoc')) {
+    if (!r.targetId) { alert('Escolha o lançamento previsto para: ' + r.desc); return; }
+    if (tg[r.targetId]) { alert('Dois lançamentos do arquivo foram associados ao mesmo previsto:\n' + tg[r.targetId] + '\n' + r.desc); return; }
+    tg[r.targetId] = r.desc;
+  }
+  for (const r of rows.filter(r => r.action === 'invoice')) if (!r.cardId || !r.invMonth) { alert('Escolha o cartão e a fatura para: ' + r.desc); return; }
+  const noCat = rows.filter(r => r.action === 'new' && !r.categoryId).length;
+  const c = a => rows.filter(r => r.action === a).length;
+  if (!confirm('Confirmar importação?\n\n• ' + c('assoc') + ' associados a previstos\n• ' + c('new') + ' novos lançamentos' + (noCat ? ' (' + noCat + ' sem categoria)' : '') + '\n• ' + c('invoice') + ' pagamentos de fatura\n• ' + c('ignore') + ' ignorados')) return;
+  setBtnLoading(btn, true, 'Gravando…'); showLoading();
+  try {
+    const reqs = [], newTx = [], regs = [];
+    const isCard = IMP.mode === 'card';
+    for (const r of rows) {
+      const base = { ref: r.ref, date: r.date, amount: r.amount, description: r.desc, source: IMP.fileName };
+      if (r.action === 'ignore') { if (!r.locked) regs.push({ ...base, status: 'ignorado' }); continue; }
+      if (r.action === 'assoc') {
+        const t = S.transactions.find(x => x.id === r.targetId);
+        const upd = isCard ? { amount: r.amount } : { paid: true, payment_date: r.date, amount: r.amount };
+        const diff = Math.abs(r.amount - Number(t.amount)) > 0.004;
+        const stamp = (isCard ? 'Conferido na fatura' : 'Conciliado com extrato') + (diff ? ' (previsto ' + impBRL(t.amount) + ')' : '');
+        upd.notes = ((t.notes ? t.notes + ' | ' : '') + stamp).slice(0, 250);
+        reqs.push({ method: 'PATCH', url: itemsPath('transactions') + '/' + SPID.transactions.get(t.id) + '/fields', body: { fields: toFields('transactions', upd, false) } });
+        regs.push({ ...base, status: 'associado', tx_id: t.id });
+        impSaveAlias(impKey(r.desc), { desc: t.description });
+      } else if (r.action === 'invoice') {
+        S.transactions.filter(t => !t.paid && t.credit_card_id === r.cardId && t.invoice_month === r.invMonth).forEach(t => reqs.push({ method: 'PATCH', url: itemsPath('transactions') + '/' + SPID.transactions.get(t.id) + '/fields', body: { fields: toFields('transactions', { paid: true, payment_date: r.date }, false) } }));
+        regs.push({ ...base, status: 'fatura', tx_id: '' });
+      } else {
+        const id = generateId();
+        const tx = { id, type: r.type, description: (r.newDesc || r.desc).trim(), amount: r.amount, due_date: r.date, category_id: r.categoryId || null, recurrence: 'unique', notes: 'Importado de ' + IMP.fileName };
+        if (isCard) Object.assign(tx, { credit_card_id: IMP.cardId, payment_method: 'credit', paid: false, payment_date: null, invoice_month: calculateInvoiceMonth(IMP.cardId, r.date) });
+        else Object.assign(tx, { credit_card_id: null, payment_method: 'money', paid: true, payment_date: r.date });
+        if (r.inst) { tx.installment_number = r.inst.n; tx.installment_total = r.inst.total; }
+        newTx.push(tx); regs.push({ ...base, status: 'novo', tx_id: id });
+        impSaveAlias(impKey(r.desc), { cat: r.categoryId || undefined });
+      }
+    }
+    if (reqs.length) { const res = await gBatch(reqs); const bad = res.filter(x => !x || x.status >= 300); if (bad.length) throw new Error(bad.length + ' atualização(ões) falharam. Nada foi registrado como importado; confira e tente de novo.'); }
+    if (newTx.length) await insertMany('transactions', newTx);
+    await insertMany('imports', regs.map(g => ({ ...g, id: generateId() })));
+    await Promise.all([loadTransactions(), loadImports()]);
+    const done = rows.filter(r => r.action !== 'ignore').length;
+    IMP.rows = []; document.getElementById('impReview').style.display = 'none';
+    document.getElementById('impStatus').textContent = '';
+    const rs = document.getElementById('impResult'); rs.style.display = 'block';
+    rs.textContent = 'Importação concluída: ' + c('assoc') + ' associados, ' + c('new') + ' novos, ' + c('invoice') + ' faturas pagas.';
+  } catch (e) { console.error(e); alert('Erro ao gravar: ' + (e.message || e)); }
+  hideLoading(); setBtnLoading(btn, false);
+}
 
 // ==========================================
 // INIT
