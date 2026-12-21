@@ -902,6 +902,7 @@
               <div class="form-group"><label>Tipo do arquivo</label>
                 <select id="impMode" onchange="impModeChanged()"><option value="account">Extrato da conta corrente</option><option value="card">Fatura de cartão de crédito</option></select></div>
               <div class="form-group" id="impCardGroup" style="display:none"><label>Cartão da fatura</label><select id="impCard"></select></div>
+              <div class="form-group" id="impInvGroup" style="display:none"><label>Fatura (mês de vencimento)</label><input type="month" id="impInv" onchange="impInvChanged()"></div>
               <div class="form-group"><label>Tolerância de valor (%)</label><input type="number" id="impTol" value="20" min="0" max="100"></div>
               <div class="form-group"><label>Arquivo</label><input type="file" id="impFile" accept=".ofx,.csv,.pdf,.txt" onchange="impReadFile(event)"></div>
             </div>
@@ -2923,6 +2924,13 @@ function impFmtDate(d) { return d ? d.split('-').reverse().join('/') : ''; }
 function impDayDiff(a, b) { return Math.abs((new Date(a + 'T00:00:00') - new Date(b + 'T00:00:00')) / 86400000); }
 function impAliases() { try { return JSON.parse(localStorage.getItem('jlr_alias_' + S.user.id) || '{}'); } catch (e) { return {}; } }
 function impSaveAlias(key, val) { if (!key) return; const a = impAliases(); a[key] = { ...(a[key] || {}), ...val }; try { localStorage.setItem('jlr_alias_' + S.user.id, JSON.stringify(a)); } catch (e) {} }
+function impInst(desc) {
+  const s = String(desc || '');
+  let m = s.match(/(?:parcela|parc\.?)\s*(\d{1,3})\s*(?:\/|de)\s*(\d{1,3})/i) || s.match(/(?:^|[\s-])(\d{1,3})\s*\/\s*(\d{1,3})\s*$/);
+  if (m && +m[2] > 1 && +m[1] <= +m[2]) return { n: +m[1], total: +m[2] };
+  return null;
+}
+function impAddMonths(date, k) { const d = new Date(date + 'T00:00:00'); const day = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() + k); d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); return dateToStr(d); }
 const impKey = desc => impTokens(desc).slice(0, 3).join(' ');
 
 function parseBR(str) {
@@ -2966,7 +2974,8 @@ function parseOFX(txt) {
     const desc = tag(b, 'MEMO') || tag(b, 'NAME');
     if (date && !isNaN(amount)) rows.push({ date, amount, desc, fitid: tag(b, 'FITID') });
   }
-  return { rows, isCard: /<CREDITCARDMSGSRSV1>|<CCSTMTRS>/i.test(txt), explicitSign: true };
+  const de = tag(txt, 'DTEND');
+  return { rows, isCard: /<CREDITCARDMSGSRSV1>|<CCSTMTRS>/i.test(txt), explicitSign: true, dtEnd: de ? parseDateAny(de) : null };
 }
 
 function impSplitCSV(text) {
@@ -2994,12 +3003,13 @@ function parseCSV(text) {
     if (h.some(x => /^data|^date/.test(x)) && h.some(x => /valor|amount|debito|credito|quantia/.test(x))) { hi = i; break; }
   }
   const out = [];
-  let iDate = -1, iAmt = -1, iDeb = -1, iCred = -1, iDesc = [];
+  let iDate = -1, iAmt = -1, iDeb = -1, iCred = -1, iDesc = [], iParc = -1, iTipo = -1;
   if (hi >= 0) {
     const h = all[hi].map(impNorm);
     iDate = h.findIndex(x => /^data|^date/.test(x));
     iAmt = h.findIndex(x => /^valor|^amount|^quantia/.test(x));
     iDeb = h.findIndex(x => /^debito/.test(x)); iCred = h.findIndex(x => /^credito/.test(x));
+    iParc = h.findIndex(x => /^parcela/.test(x)); iTipo = h.findIndex(x => /^tipo/.test(x));
     iDesc = h.map((x, k) => /descri|histor|lancamento|titulo|title|estabelecimento|memo|^nome/.test(x) && !/^data/.test(x) ? k : -1).filter(k => k >= 0);
   } else {
     const sample = all.slice(0, 10);
@@ -3020,10 +3030,12 @@ function parseCSV(text) {
     if (iAmt >= 0) amount = parseBR(r[iAmt]);
     else { const d = parseBR(r[iDeb]), c = parseBR(r[iCred]); amount = !isNaN(c) && c ? Math.abs(c) : (!isNaN(d) && d ? -Math.abs(d) : NaN); }
     if (isNaN(amount)) continue;
-    const desc = [...new Set(iDesc.map(k => (r[k] || '').trim()).filter(Boolean))].join(' - ');
+    let desc = [...new Set(iDesc.map(k => (r[k] || '').trim()).filter(Boolean))].join(' - ');
+    const parc = iParc >= 0 ? (r[iParc] || '').trim() : '';
+    if (/^\d+\s*\/\s*\d+$/.test(parc) && !/^1\s*\/\s*1$/.test(parc)) desc += ' - Parcela ' + parc.replace(/\s/g, '');
     out.push({ date, amount, desc });
   }
-  return { rows: out, explicitSign: false };
+  return { rows: out, explicitSign: false, dtEnd: out.length ? out.map(x => x.date).sort().pop() : null };
 }
 
 let _pdfjs = null;
@@ -3052,34 +3064,121 @@ async function impPdfLines(file) {
   }
   return lines;
 }
+const IMP_MES = { jan: 1, fev: 2, mar: 3, abr: 4, mai: 5, jun: 6, jul: 7, ago: 8, set: 9, out: 10, nov: 11, dez: 12 };
+const IMP_MONEY = /(-|\+|\()?\s?(?:R\$\s?)?(\d{1,3}(?:\.\d{3})*|\d+),(\d{2})\)?(-)?(?:\s?([CD])\b)?/g;
+function impMoney(s) { return parseFloat(s.replace(/\./g, '').replace(',', '.')); }
+
+// Extrato Bradesco (Crédito / Débito / Saldo). Cada lançamento vem em 3 linhas: título (ex. "PIX ENVIADO"),
+// [data] documento valor saldo, e o detalhe (DES:/REM:). O sinal vem da variação do saldo.
+function parseBradescoPDF(lines) {
+  const numRe = /^(?:(\d{2}\/\d{2}\/\d{4})\s+)?(.*?)\s*(\d{4,8})\s+(\d{1,3}(?:\.\d{3})*,\d{2})\s+(-?\d{1,3}(?:\.\d{3})*,\d{2})\s*$/;
+  const items = [];
+  for (const ln of lines) {
+    if (/^(Bradesco|Data:|Nome:|Extrato de|Data Hist|Folha)/i.test(ln) || /^Total\b/i.test(ln) || !ln.trim()) continue;
+    const m = ln.match(numRe);
+    if (m) items.push({ num: true, date: m[1] ? parseDateAny(m[1]) : null, pre: m[2].trim(), docto: m[3], amount: impMoney(m[4]), saldo: impMoney(m[5]) });
+    else items.push({ num: false, text: ln.trim(), used: false });
+  }
+  const ents = []; let lastDate = null, prevSaldo = null;
+  items.forEach((it, k) => {
+    if (!it.num) { if (/saldo anterior/i.test(it.text)) { const v = [...it.text.matchAll(/-?\d{1,3}(?:\.\d{3})*,\d{2}/g)].pop(); if (v) prevSaldo = impMoney(v[0]); it.used = true; } return; }
+    if (it.date) lastDate = it.date;
+    let head = it.pre;
+    if (!head && k > 0 && !items[k - 1].num && !items[k - 1].used) { head = items[k - 1].text; items[k - 1].used = true; }
+    ents.push({ date: lastDate, head, docto: it.docto, amount: it.amount, saldo: it.saldo, at: k, detail: [] });
+  });
+  ents.forEach((e, n) => {
+    const stop = n + 1 < ents.length ? ents[n + 1].at : items.length;
+    for (let k = e.at + 1; k < stop; k++) if (!items[k].num && !items[k].used) { e.detail.push(items[k].text); items[k].used = true; }
+  });
+  // O saldo negativo (conta no limite) vem impresso sem sinal; por isso testo as duas hipóteses de sinal do saldo
+  // em cada linha e fico com a sequência em que as variações batem com os valores lançados.
+  const kw = e => (/\bREM:|RECEBID|RECEBIMENTO|RENTAB/i.test(e.head + ' ' + e.detail.join(' ')) ? 1 : -1);
+  const n = ents.length, best = [], from = [];
+  for (let k = 0; k < n; k++) {
+    best.push([0, 0]); from.push([0, 0]);
+    for (let c = 0; c < 2; c++) {
+      const v = c ? -ents[k].saldo : ents[k].saldo;
+      if (k === 0) { best[k][c] = 0; if (prevSaldo !== null) best[k][c] = Math.abs(Math.abs(v - prevSaldo) - ents[k].amount) < 0.011 ? 1 : 0; continue; }
+      let bs = -1, bp = 0;
+      for (let q = 0; q < 2; q++) {
+        const pv = q ? -ents[k - 1].saldo : ents[k - 1].saldo;
+        const d = v - pv, ok = Math.abs(Math.abs(d) - ents[k].amount) < 0.011;
+        const s = best[k - 1][q] + (ok ? 1 : 0) + (ok && (d > 0 ? 1 : -1) === kw(ents[k]) ? 0.01 : 0);
+        if (s > bs) { bs = s; bp = q; }
+      }
+      best[k][c] = bs; from[k][c] = bp;
+    }
+  }
+  const pick = new Array(n); if (n) { pick[n - 1] = best[n - 1][1] > best[n - 1][0] ? 1 : 0; for (let k = n - 1; k > 0; k--) pick[k - 1] = from[k][pick[k]]; }
+  const out = [];
+  ents.forEach((e, k) => {
+    if (!e.date) return;
+    const det = e.detail.join(' ').replace(/\b\d{2}\/\d{2}\b\s*$/, '').trim();
+    const desc = (e.head + ' ' + det).replace(/\s+/g, ' ').trim();
+    const v = pick[k] ? -e.saldo : e.saldo;
+    const pv = k > 0 ? (pick[k - 1] ? -ents[k - 1].saldo : ents[k - 1].saldo) : prevSaldo;
+    let sign = null;
+    if (pv !== null) { const d = v - pv; if (Math.abs(Math.abs(d) - e.amount) < 0.011) sign = d > 0 ? 1 : -1; }
+    if (sign === null) sign = kw(e);
+    out.push({ date: e.date, amount: sign * e.amount, desc, fitid: e.docto, signKnown: true, pdf: true });
+  });
+  return out;
+}
+
+// Fatura Inter: "26 de nov. 2026  APPLE.COM/BILL  -  R$ 35,90" (créditos vêm com "+ R$")
+function parseInterPDF(lines) {
+  const out = []; let on = false;
+  for (const ln of lines) {
+    if (/Despesas da fatura/i.test(ln)) { on = true; continue; }
+    if (/Pr[oó]xima fatura/i.test(ln)) on = false;
+    if (!on) continue;
+    const m = ln.match(/^(\d{1,2})\s+de\s+([a-zç]{3})[a-z]*\.?\s+(\d{4})\s+(.*?)\s+(?:-\s+)?(\+\s*)?R\$\s*(\d{1,3}(?:\.\d{3})*,\d{2})\s*$/i);
+    if (!m) continue;
+    const mon = IMP_MES[m[2].toLowerCase()]; if (!mon) continue;
+    const date = m[3] + '-' + String(mon).padStart(2, '0') + '-' + String(m[1]).padStart(2, '0');
+    const v = impMoney(m[6]);
+    out.push({ date, amount: m[5] ? v : -v, desc: m[4].replace(/\s+-\s*$/, '').trim(), signKnown: true, pdf: true });
+  }
+  return out;
+}
+
+// PDF genérico: exige data no início de cada linha
 function parsePDFLines(lines) {
-  const MES = { jan: 1, fev: 2, mar: 3, abr: 4, mai: 5, jun: 6, jul: 7, ago: 8, set: 9, out: 10, nov: 11, dez: 12 };
-  const today = new Date(); const out = []; let lastDate = null;
+  const today = new Date(); const out = [];
   const mk = (dd, mm, yy) => {
     let y = yy ? (String(yy).length === 2 ? 2000 + +yy : +yy) : today.getFullYear();
     let d = y + '-' + String(mm).padStart(2, '0') + '-' + String(dd).padStart(2, '0');
     if (!yy && new Date(d + 'T00:00:00') - today > 45 * 86400000) d = (y - 1) + d.slice(4);
     return d;
   };
-  const money = /(-|\()?\s?(?:R\$\s?)?(\d{1,3}(?:\.\d{3})*|\d+),(\d{2})\)?(-)?(?:\s?([CD])\b)?/g;
-  for (let ln of lines) {
-    let date = null, rest = ln, hadDate = false, m;
-    if ((m = ln.match(/^(\d{2})[\/.](\d{2})(?:[\/.](\d{2,4}))?\s+(.*)$/))) { date = mk(m[1], m[2], m[3]); rest = m[4]; hadDate = true; }
-    else if ((m = ln.match(/^(\d{1,2})\s+(jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)[a-z]*\.?\s*(?:de\s+)?(\d{4})?\s+(.*)$/i))) { date = mk(m[1], MES[m[2].toLowerCase()], m[3]); rest = m[4]; hadDate = true; }
-    if (hadDate) lastDate = date; else { if (!lastDate || !/^[A-Za-zÀ-ú]/.test(ln)) continue; date = lastDate; }
-    if (/\bsaldo\b|total|limite|encargos|juros|vencimento|pagamento m[ií]nimo/i.test(rest) && !hadDate) continue;
-    const ms = [...rest.matchAll(money)];
+  for (const ln of lines) {
+    let date = null, rest = ln, m;
+    if ((m = ln.match(/^(\d{2})[\/.](\d{2})(?:[\/.](\d{2,4}))?\s+(.*)$/))) { date = mk(m[1], m[2], m[3]); rest = m[4]; }
+    else if ((m = ln.match(/^(\d{1,2})\s+(?:de\s+)?(jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)[a-z]*\.?\s*(?:de\s+)?(\d{4})?\s+(.*)$/i))) { date = mk(m[1], IMP_MES[m[2].toLowerCase()], m[3]); rest = m[4]; }
+    if (!date) continue;
+    const ms = [...rest.matchAll(IMP_MONEY)];
     if (!ms.length) continue;
     const mm = ms[0];
-    const desc = rest.slice(0, mm.index).replace(/\s+/g, ' ').trim();
+    const desc = rest.slice(0, mm.index).replace(/\s+/g, ' ').replace(/\s+-\s*$/, '').trim();
     if (!desc || /\bsaldo\b/i.test(desc)) continue;
-    let val = parseFloat(mm[2].replace(/\./g, '') + '.' + mm[3]);
-    let explicit = null;
-    if (mm[1] || mm[4] || mm[5] === 'D') explicit = -1; else if (mm[5] === 'C') explicit = 1;
-    const inst = desc.match(/(?:parc(?:ela)?\.?\s*)?(\d{1,2})\s*\/\s*(\d{1,2})\s*$/i);
-    out.push({ date, amount: explicit === -1 ? -val : val, desc, signKnown: explicit !== null, pdf: true });
+    const val = impMoney(mm[2] + ',' + mm[3]);
+    const neg = !!(mm[1] === '-' || mm[1] === '(' || mm[4] || mm[5] === 'D');
+    const pos = mm[1] === '+' || mm[5] === 'C';
+    out.push({ date, amount: neg ? -val : val, desc, signKnown: neg || pos, pdf: true });
   }
   return out;
+}
+function parsePDF(lines) {
+  const all = lines.join(' ');
+  let rows, meta = {};
+  if (/Cr[eé]dito \(R\$\)/i.test(all) && /D[eé]bito \(R\$\)/i.test(all)) { rows = parseBradescoPDF(lines); return { rows, explicitSign: true, pdf: true, kind: 'bradesco' }; }
+  if (/Despesas da fatura/i.test(all)) {
+    rows = parseInterPDF(lines);
+    const v = all.match(/Vencimento\s*(\d{2})\/(\d{2})\/(\d{4})/i);
+    return { rows, explicitSign: true, pdf: true, kind: 'inter', invoiceMonth: v ? v[3] + '-' + v[2] : null };
+  }
+  return { rows: parsePDFLines(lines), explicitSign: false, pdf: true, kind: 'generic' };
 }
 
 async function impReadFile(ev) {
@@ -3090,19 +3189,29 @@ async function impReadFile(ev) {
   st.textContent = 'Lendo ' + f.name + '…'; showLoading();
   try {
     let parsed; const name = f.name.toLowerCase();
-    if (name.endsWith('.pdf')) { const lines = await impPdfLines(f); parsed = { rows: parsePDFLines(lines), explicitSign: false, pdf: true }; }
+    if (name.endsWith('.pdf')) { const lines = await impPdfLines(f); parsed = parsePDF(lines); }
     else { const txt = await impDecode(f); parsed = (name.endsWith('.ofx') || /<OFX>|OFXHEADER/i.test(txt.slice(0, 500))) ? parseOFX(txt) : parseCSV(txt); }
     if (parsed.error) throw new Error(parsed.error);
     parsed.rows = parsed.rows.filter(r => !/\bsaldo\b/i.test(r.desc || ''));
     if (!parsed.rows.length) throw new Error('Não encontrei lançamentos neste arquivo. Se for PDF, ele precisa ter texto (não pode ser foto/escaneado).');
+    IMP.parsed = parsed;
     await impBuildRows(parsed, f.name.split('.').pop().toLowerCase());
     st.textContent = parsed.rows.length + ' lançamentos lidos de ' + f.name + '. Confira abaixo antes de confirmar.';
   } catch (e) { console.error(e); st.textContent = 'Erro: ' + (e.message || e); document.getElementById('impReview').style.display = 'none'; }
   hideLoading(); ev.target.value = '';
 }
 
-async function impBuildRows(parsed, ext) {
+async function impBuildRows(parsed, ext, keepInv) {
   const isCard = IMP.mode === 'card';
+  if (isCard) {
+    const inp = document.getElementById('impInv');
+    if (!keepInv || !inp.value) {
+      let ym = parsed.invoiceMonth || (parsed.dtEnd ? calculateInvoiceMonth(IMP.cardId, parsed.dtEnd) : '');
+      if (!ym) ym = calculateInvoiceMonth(IMP.cardId, parsed.rows.map(r => r.date).sort().pop());
+      inp.value = ym;
+    }
+    IMP.invMonth = inp.value;
+  }
   // meses cobertos: garante que as despesas fixas do mês existam antes de comparar
   const months = [...new Set(parsed.rows.map(r => r.date.slice(0, 7)))];
   for (const ym of months) { const [y, m] = ym.split('-').map(Number); try { await ensureFixedTransactionsForMonth(y, m - 1); } catch (e) {} }
@@ -3118,22 +3227,32 @@ async function impBuildRows(parsed, ext) {
     else type = r.amount < 0 ? 'expense' : 'income';
     const base = impHash([IMP.mode, IMP.cardId, r.date, impCents(amt), impNorm(r.desc), r.fitid || ''].join('|'));
     seen[base] = (seen[base] || 0) + 1;
-    const inst = (r.desc || '').match(/(\d{1,2})\s*\/\s*(\d{1,2})\s*$/);
-    return { i, date: r.date, desc: r.desc || '(sem descrição)', amount: amt, type, ref: base + '#' + seen[base], action: 'new', targetId: '', categoryId: '', newDesc: (r.desc || '').trim(), cardId: '', invMonth: '', note: '', options: [], score: 0, inst: inst && +inst[2] > 1 && +inst[1] <= +inst[2] ? { n: +inst[1], total: +inst[2] } : null };
+    const inst = impInst(r.desc);
+    return { i, date: r.date, desc: r.desc || '(sem descrição)', amount: amt, type, ref: base + '#' + seen[base], action: 'new', targetId: '', categoryId: '', newDesc: (r.desc || '').trim(), cardId: '', invMonth: '', note: '', options: [], score: 0, inst };
   });
   const usedTx = new Set(S.imports.map(x => x.tx_id).filter(Boolean));
   const tol = Math.max(0, parseFloat(document.getElementById('impTol').value) || 20) / 100;
   const alias = impAliases();
   const pairs = [];
   rows.forEach(row => {
-    row.pool = S.transactions.filter(t => !t.paid && t.type === row.type && !usedTx.has(t.id) && (isCard ? t.credit_card_id === IMP.cardId : !t.credit_card_id));
+    row.pool = S.transactions.filter(t => !t.paid && t.type === row.type && !usedTx.has(t.id) && (isCard ? (t.credit_card_id === IMP.cardId && t.invoice_month === IMP.invMonth) : !t.credit_card_id));
     const reg = regRefs.get(row.ref);
     if (reg) { row.action = 'ignore'; row.locked = true; row.note = 'Já importado antes' + (reg.status === 'ignorado' ? ' (ignorado)' : ''); return; }
-    // pagamento de fatura (só no extrato da conta)
-    if (!isCard && row.type === 'expense' && /fatura|cart[aã]o|card|pgto cart|pagto cart/i.test(row.desc)) {
+    // pagamento de fatura (só no extrato da conta): pelo nome do cartão ou por valor igual ao total de uma fatura em aberto
+    if (!isCard && row.type === 'expense') {
       const dn = impNorm(row.desc);
-      const card = S.creditCards.find(c => impTokens(c.name).some(t => dn.includes(t)));
-      if (card) { row.action = 'invoice'; row.cardId = card.id; row.invMonth = impGuessInvoice(card.id, row.amount, row.date); }
+      const words = dn.split(' ');
+      let card = /fatura|cart[aã]o|card|pgto cart|pagto cart/i.test(row.desc) && !/visa electron|maestro|debito/i.test(row.desc) ? S.creditCards.find(c => impTokens(c.name).some(t => words.includes(t))) : null;
+      let mon = card ? impGuessInvoice(card.id, row.amount, row.date) : '';
+      if (!card) {
+        for (const c of S.creditCards) {
+          const g = {}; S.transactions.filter(t => !t.paid && t.credit_card_id === c.id && t.invoice_month).forEach(t => { g[t.invoice_month] = (g[t.invoice_month] || 0) + Number(t.amount); });
+          const cnt = {}; S.transactions.filter(t => !t.paid && t.credit_card_id === c.id && t.invoice_month).forEach(t => { cnt[t.invoice_month] = (cnt[t.invoice_month] || 0) + 1; });
+          const hit = Object.entries(g).find(([m, s]) => cnt[m] >= 3 && Math.abs(s - row.amount) <= 0.5 && Math.abs(impDayDiff(row.date, m + '-15')) <= 40);
+          if (hit) { card = c; mon = hit[0]; row.note = 'Valor igual à fatura ' + c.name + ' ' + hit[0].slice(5) + '/' + hit[0].slice(0, 4); break; }
+        }
+      }
+      if (card) { row.action = 'invoice'; row.cardId = card.id; row.invMonth = mon; }
     }
     // já existe lançamento pago igual?
     if (row.action === 'new') {
@@ -3163,27 +3282,47 @@ function impGuessInvoice(cardId, amount, date) {
   if (best && diff <= amount * 0.03 + 0.5) return best;
   return date.slice(0, 7);
 }
+function impRefDate() {
+  const card = getCardInfo(IMP.cardId); const cd = card && card.close_day ? parseInt(card.close_day) : 20;
+  return IMP.invMonth + '-' + String(cd).padStart(2, '0');
+}
+// data "efetiva" de uma parcela: alguns bancos mostram a data da compra original (Inter, Mercado Pago), outros a da parcela (Nubank)
+function impEffDate(row) {
+  if (IMP.mode !== 'card' || !row.inst || !IMP.invMonth) return row.date;
+  return impDayDiff(row.date, impRefDate()) > 40 && row.date < impRefDate() ? impAddMonths(row.date, row.inst.n - 1) : row.date;
+}
 function impScore(row, t, tol, alias) {
   const p = Number(t.amount), rel = Math.abs(row.amount - p) / Math.max(p, 0.01);
   const lim = t.recurrence === 'installment' ? Math.min(tol, 0.03) : tol;
   if (rel > lim) return 0;
-  let sc = rel <= 0.005 ? 45 : 45 * (1 - rel / Math.max(lim, 0.0001));
-  const days = impDayDiff(row.date, t.due_date);
-  if (days > 45) return 0;
-  sc += days <= 3 ? 30 : days <= 10 ? 24 : days <= 20 ? 15 : days <= 31 ? 6 : 0;
+  let sc = rel <= 0.001 ? 45 : 45 * (1 - rel / Math.max(lim, 0.0001));
+  const sameInst = row.inst && t.installment_number == row.inst.n && t.installment_total == row.inst.total;
+  let ds;
+  if (IMP.mode === 'card' && row.inst) {
+    const days = Math.min(impDayDiff(impEffDate(row), t.due_date), impDayDiff(row.date, t.due_date));
+    if (!sameInst && days > 45) return 0;
+    ds = sameInst ? 30 : days <= 10 ? 24 : 12;
+  } else {
+    const days = impDayDiff(row.date, t.due_date);
+    if (days > 45) return 0;
+    ds = days <= 3 ? 30 : days <= 10 ? 24 : days <= 20 ? 15 : days <= 31 ? 6 : 0;
+  }
+  sc += ds;
   const cat = S.categories.find(c => c.id === t.category_id);
   const shared = impTokens(row.desc).filter(w => impTokens(t.description + ' ' + (cat ? cat.name : '')).includes(w));
   let txt = shared.length ? Math.min(25, 12 + 8 * (shared.length - 1)) : 0;
   const a = alias[impKey(row.desc)]; if (a && a.desc && impNorm(a.desc) === impNorm(t.description)) txt += 25;
   sc += Math.min(txt, 30);
-  if (row.inst && t.installment_number == row.inst.n && t.installment_total == row.inst.total) sc += 15;
+  if (sameInst) sc += 15;
+  // valor só "parecido" e sem nenhum outro indício (texto, parcela ou data bem próxima) não vira sugestão
+  if (rel > 0.001 && txt === 0 && !sameInst && ds < 24) return 0;
   return sc;
 }
 
 function impOptionsFor(row) {
   const used = new Set(IMP.rows.filter(r => r !== row && r.action === 'assoc' && r.targetId).map(r => r.targetId));
-  const pool = (row.pool || []).filter(t => impDayDiff(row.date, t.due_date) <= 62 || t.id === row.targetId);
-  return pool.sort((a, b) => impDayDiff(row.date, a.due_date) - impDayDiff(row.date, b.due_date)).map(t => ({ t, used: used.has(t.id) }));
+  const pool = (row.pool || []).filter(t => IMP.mode === 'card' || impDayDiff(row.date, t.due_date) <= 62 || t.id === row.targetId);
+  return pool.sort((a, b) => Math.abs(Number(a.amount) - row.amount) - Math.abs(Number(b.amount) - row.amount)).map(t => ({ t, used: used.has(t.id) }));
 }
 const impBRL = v => 'R$ ' + Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -3225,12 +3364,13 @@ function impSet(i, field, val) {
   const row = IMP.rows[i]; row[field] = val;
   if (field === 'action') { if (val === 'assoc' && !row.targetId) { const o = impOptionsFor(row).filter(x => !x.used)[0]; if (o) row.targetId = o.t.id; } if (val === 'invoice' && !row.cardId) { const card = S.creditCards[0]; } }
   if (field === 'cardId') row.invMonth = impGuessInvoice(val, row.amount, row.date);
-  if (field === 'type') { row.categoryId = ''; row.pool = S.transactions.filter(t => !t.paid && t.type === val && (IMP.mode === 'card' ? t.credit_card_id === IMP.cardId : !t.credit_card_id)); }
+  if (field === 'type') { row.categoryId = ''; row.pool = S.transactions.filter(t => !t.paid && t.type === val && (IMP.mode === 'card' ? (t.credit_card_id === IMP.cardId && t.invoice_month === IMP.invMonth) : !t.credit_card_id)); }
   document.getElementById('impRow' + i).outerHTML = impRowHTML(row);
   impRenderBars();
 }
 function impCancel() { IMP.rows = []; document.getElementById('impReview').style.display = 'none'; document.getElementById('impStatus').textContent = 'Importação cancelada. Nada foi gravado.'; }
-function impModeChanged() { document.getElementById('impCardGroup').style.display = document.getElementById('impMode').value === 'card' ? '' : 'none'; }
+function impModeChanged() { const c = document.getElementById('impMode').value === 'card'; document.getElementById('impCardGroup').style.display = c ? '' : 'none'; document.getElementById('impInvGroup').style.display = c ? '' : 'none'; }
+async function impInvChanged() { if (IMP.parsed && IMP.mode === 'card') { showLoading(); try { await impBuildRows(IMP.parsed, '', true); } finally { hideLoading(); } } }
 function renderImportPage() {
   const sel = document.getElementById('impCard');
   const keep = sel.value;
@@ -3276,7 +3416,7 @@ async function impConfirm(btn) {
       } else {
         const id = generateId();
         const tx = { id, type: r.type, description: (r.newDesc || r.desc).trim(), amount: r.amount, due_date: r.date, category_id: r.categoryId || null, recurrence: 'unique', notes: 'Importado de ' + IMP.fileName };
-        if (isCard) Object.assign(tx, { credit_card_id: IMP.cardId, payment_method: 'credit', paid: false, payment_date: null, invoice_month: calculateInvoiceMonth(IMP.cardId, r.date) });
+        if (isCard) Object.assign(tx, { credit_card_id: IMP.cardId, payment_method: 'credit', paid: false, payment_date: null, invoice_month: IMP.invMonth, due_date: impEffDate(r) });
         else Object.assign(tx, { credit_card_id: null, payment_method: 'money', paid: true, payment_date: r.date });
         if (r.inst) { tx.installment_number = r.inst.n; tx.installment_total = r.inst.total; }
         newTx.push(tx); regs.push({ ...base, status: 'novo', tx_id: id });
