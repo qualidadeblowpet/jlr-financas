@@ -2930,6 +2930,7 @@ function impInst(desc) {
   if (m && +m[2] > 1 && +m[1] <= +m[2]) return { n: +m[1], total: +m[2] };
   return null;
 }
+function impAddYM(ym, k) { const [y, m] = ym.split('-').map(Number); const d = new Date(y, m - 1 + k, 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
 function impAddMonths(date, k) { const d = new Date(date + 'T00:00:00'); const day = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() + k); d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); return dateToStr(d); }
 const impKey = desc => impTokens(desc).slice(0, 3).join(' ');
 
@@ -3396,7 +3397,7 @@ async function impConfirm(btn) {
   if (!confirm('Confirmar importação?\n\n• ' + c('assoc') + ' associados a previstos\n• ' + c('new') + ' novos lançamentos' + (noCat ? ' (' + noCat + ' sem categoria)' : '') + '\n• ' + c('invoice') + ' pagamentos de fatura\n• ' + c('ignore') + ' ignorados')) return;
   setBtnLoading(btn, true, 'Gravando…'); showLoading();
   try {
-    const reqs = [], newTx = [], regs = [];
+    const reqs = [], newTx = [], regs = []; let futuras = 0;
     const isCard = IMP.mode === 'card';
     for (const r of rows) {
       const base = { ref: r.ref, date: r.date, amount: r.amount, description: r.desc, source: IMP.fileName };
@@ -3418,7 +3419,21 @@ async function impConfirm(btn) {
         const tx = { id, type: r.type, description: (r.newDesc || r.desc).trim(), amount: r.amount, due_date: r.date, category_id: r.categoryId || null, recurrence: 'unique', notes: 'Importado de ' + IMP.fileName };
         if (isCard) Object.assign(tx, { credit_card_id: IMP.cardId, payment_method: 'credit', paid: false, payment_date: null, invoice_month: IMP.invMonth, due_date: impEffDate(r) });
         else Object.assign(tx, { credit_card_id: null, payment_method: 'money', paid: true, payment_date: r.date });
-        if (r.inst) { tx.installment_number = r.inst.n; tx.installment_total = r.inst.total; }
+        if (r.inst) {
+          tx.installment_number = r.inst.n; tx.installment_total = r.inst.total;
+          if (isCard && r.inst.total > 1) {
+            tx.description = tx.description.replace(/\s*[-–(]*\s*parcela\s+\d+\s*(?:\/|de)\s*\d+\s*\)?/i, '').trim() || tx.description;
+            tx.recurrence = 'installment'; tx.recurrence_group_id = generateId();
+            const k0 = impKey(tx.description);
+            for (let n = r.inst.n + 1; n <= r.inst.total; n++) {
+              const dup = S.transactions.some(x => x.credit_card_id === IMP.cardId && x.installment_total == r.inst.total && x.installment_number == n && impKey(x.description) === k0 && Math.abs(Number(x.amount) - r.amount) < 0.5);
+              if (dup) continue;
+              const k = n - r.inst.n;
+              newTx.push({ ...tx, id: generateId(), due_date: impAddMonths(tx.due_date, k), invoice_month: impAddYM(IMP.invMonth, k), installment_number: n, paid: false, payment_date: null, notes: 'Parcela futura gerada na importação de ' + IMP.fileName });
+              futuras++;
+            }
+          }
+        }
         newTx.push(tx); regs.push({ ...base, status: 'novo', tx_id: id });
         impSaveAlias(impKey(r.desc), { cat: r.categoryId || undefined });
       }
@@ -3431,7 +3446,7 @@ async function impConfirm(btn) {
     IMP.rows = []; document.getElementById('impReview').style.display = 'none';
     document.getElementById('impStatus').textContent = '';
     const rs = document.getElementById('impResult'); rs.style.display = 'block';
-    rs.textContent = 'Importação concluída: ' + c('assoc') + ' associados, ' + c('new') + ' novos, ' + c('invoice') + ' faturas pagas.';
+    rs.textContent = 'Importação concluída: ' + c('assoc') + ' associados, ' + c('new') + ' novos, ' + c('invoice') + ' faturas pagas.' + (futuras ? ' Também foram criadas ' + futuras + ' parcelas futuras nas próximas faturas.' : '');
   } catch (e) { console.error(e); alert('Erro ao gravar: ' + (e.message || e)); }
   hideLoading(); setBtnLoading(btn, false);
 }
