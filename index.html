@@ -1170,8 +1170,8 @@ const MS_SCOPES = ['Files.ReadWrite', 'User.Read', 'Sites.Manage.All'];   // mes
 const GRAPH = 'https://graph.microsoft.com/v1.0';
 const msalApp = new msal.PublicClientApplication({
   auth: { clientId: MS_CLIENT_ID, authority: 'https://login.microsoftonline.com/' + MS_TENANT_ID, redirectUri: window.location.origin + window.location.pathname.replace(/[^/]*$/, '') },
-  // sessionStorage: não divide o login com os outros apps do mesmo endereço (ex.: Sistema da Qualidade)
-  cache: { cacheLocation: 'sessionStorage' }
+  // igual ao Sistema da Qualidade: login guardado no navegador, janela pop-up
+  cache: { cacheLocation: 'localStorage', storeAuthStateInCookie: false }
 });
 // ==========================================
 
@@ -1289,7 +1289,14 @@ function showAuthError(msg) {
 }
 
 function clearStaleInteraction() {
-  Object.keys(sessionStorage).filter(k => k.indexOf('interaction.status') > -1).forEach(k => sessionStorage.removeItem(k));
+  [localStorage, sessionStorage].forEach(st => Object.keys(st).filter(k => k.indexOf('interaction.status') > -1).forEach(k => st.removeItem(k)));
+}
+
+// Conta deste app: a que entrou por aqui (jlr_hint); evita pegar a conta de outro sistema do mesmo endereço
+function pickAccount() {
+  const accs = msalApp.getAllAccounts();
+  const hint = localStorage.getItem('jlr_hint');
+  return hint ? accs.find(a => a.username.toLowerCase() === hint.toLowerCase()) || null : null;
 }
 
 async function doLogin() {
@@ -1297,33 +1304,33 @@ async function doLogin() {
     await msalApp.initialize();
     clearStaleInteraction();
     const hint = localStorage.getItem('jlr_hint');
-    const force = sessionStorage.getItem('jlr_force');   // a Microsoft pediu MFA: login completo, sem atalho
-    let claims = null; try { claims = sessionStorage.getItem('jlr_claims'); } catch (e) {}
     const req = { scopes: MS_SCOPES };
-    if (force) { req.prompt = 'login'; if (hint) req.loginHint = hint; if (claims) req.claims = claims; }
-    else if (hint) req.loginHint = hint; else req.prompt = 'select_account';
-    sessionStorage.removeItem('jlr_force');
-    await msalApp.loginRedirect(req);
-  }
-  catch (e) { showAuthError('Erro ao entrar: ' + (e.message || e)); }
+    if (hint) req.loginHint = hint; else req.prompt = 'select_account';
+    const res = await msalApp.loginPopup(req);
+    msalApp.setActiveAccount(res.account);
+    localStorage.setItem('jlr_hint', res.account.username);
+    S.user = { id: res.account.localAccountId, email: res.account.username };
+    document.getElementById('authError').style.display = 'none';
+    await enterApp();
+  } catch (e) { showAuthError('Erro no login: ' + (e.message || e)); }
 }
 
 async function doLogout() {
   S.transactions = []; S.categories = []; S.creditCards = [];
-  localStorage.removeItem('jlr_hint'); sessionStorage.removeItem('jlr_auto');
+  localStorage.removeItem('jlr_hint');
   try { await msalApp.clearCache(); } catch (e) {}
   location.reload();
 }
 
 async function getToken() {
-  const account = msalApp.getAllAccounts()[0];
+  const account = pickAccount();
   if (!account) throw new Error('Sessão expirada. Entre novamente.');
   try {
     const r = await msalApp.acquireTokenSilent({ scopes: MS_SCOPES, account });
     return r.accessToken;
   } catch (e) {
-    await msalApp.acquireTokenRedirect({ scopes: MS_SCOPES, account });
-    throw new Error('Redirecionando para renovar o login...');
+    const r = await msalApp.acquireTokenPopup({ scopes: MS_SCOPES, account });
+    return r.accessToken;
   }
 }
 
@@ -1353,32 +1360,17 @@ async function enterApp() {
 async function checkSession() {
   try {
     await msalApp.initialize();
-    const r = await msalApp.handleRedirectPromise();
-    const account = (r && r.account) || msalApp.getAllAccounts()[0];
+    try { await msalApp.handleRedirectPromise(); } catch (e) { console.error(e); }
+    if (window.opener && /[#&](code|error)=/.test(location.hash)) return;   // somos a janela pop-up do login: só devolve o resultado
+    const account = pickAccount();
     if (account) {
       msalApp.setActiveAccount(account);
-      localStorage.setItem('jlr_hint', account.username);
       S.user = { id: account.localAccountId, email: account.username };
       await enterApp();
-    } else {
-      clearStaleInteraction();
-      // já entrou neste aparelho antes: volta a entrar sozinho (uma tentativa por sessão)
-      const hint = localStorage.getItem('jlr_hint');
-      if (hint && !sessionStorage.getItem('jlr_auto')) {
-        sessionStorage.setItem('jlr_auto', '1');
-        await msalApp.loginRedirect({ scopes: MS_SCOPES, loginHint: hint });
-      }
     }
   } catch (e) {
-    clearStaleInteraction();
     console.error('Erro ao verificar sessão:', e.message);
-    const m = String(e.message || e);
-    if (/AADSTS50076|AADSTS50079|invalid_grant|interaction_required|multi-factor/i.test(m)) {
-      sessionStorage.setItem('jlr_force', '1');
-      if (e.claims) sessionStorage.setItem('jlr_claims', e.claims);
-      try { await msalApp.clearCache(); } catch (x) {}
-      showAuthError('A Microsoft pediu verificação em duas etapas. Clique em "Entrar com Microsoft" de novo e confirme o código/aprovação no seu celular.');
-    } else showAuthError('Erro no login: ' + m);
+    showAuthError('Erro no login: ' + (e.message || e));
   }
 }
 
