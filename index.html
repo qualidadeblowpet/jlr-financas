@@ -1169,8 +1169,9 @@ const MS_TENANT_ID = 'b38f2dcb-4251-4b93-977a-f469eb315033';
 const MS_SCOPES = ['Files.ReadWrite', 'User.Read', 'Sites.Manage.All'];   // mesmas permissões do Sistema da Qualidade
 const GRAPH = 'https://graph.microsoft.com/v1.0';
 const msalApp = new msal.PublicClientApplication({
-  auth: { clientId: MS_CLIENT_ID, authority: 'https://login.microsoftonline.com/' + MS_TENANT_ID, redirectUri: window.location.origin + window.location.pathname },
-  cache: { cacheLocation: 'localStorage' }
+  auth: { clientId: MS_CLIENT_ID, authority: 'https://login.microsoftonline.com/' + MS_TENANT_ID, redirectUri: window.location.origin + window.location.pathname.replace(/[^/]*$/, '') },
+  // sessionStorage: não divide o login com os outros apps do mesmo endereço (ex.: Sistema da Qualidade)
+  cache: { cacheLocation: 'sessionStorage' }
 });
 // ==========================================
 
@@ -1288,25 +1289,24 @@ function showAuthError(msg) {
 }
 
 function clearStaleInteraction() {
-  [localStorage, sessionStorage].forEach(st => {
-    Object.keys(st).filter(k => k.indexOf('interaction.status') > -1).forEach(k => st.removeItem(k));
-  });
+  Object.keys(sessionStorage).filter(k => k.indexOf('interaction.status') > -1).forEach(k => sessionStorage.removeItem(k));
 }
 
 async function doLogin() {
   try {
     await msalApp.initialize();
     clearStaleInteraction();
-    await msalApp.loginRedirect({ scopes: MS_SCOPES });
+    const hint = localStorage.getItem('jlr_hint');
+    await msalApp.loginRedirect(hint ? { scopes: MS_SCOPES, loginHint: hint } : { scopes: MS_SCOPES, prompt: 'select_account' });
   }
   catch (e) { showAuthError('Erro ao entrar: ' + (e.message || e)); }
 }
 
 async function doLogout() {
   S.transactions = []; S.categories = []; S.creditCards = [];
-  const acc = msalApp.getAllAccounts()[0];
-  try { await msalApp.logoutRedirect({ account: acc, postLogoutRedirectUri: window.location.origin + window.location.pathname }); }
-  catch (e) { location.reload(); }
+  localStorage.removeItem('jlr_hint'); sessionStorage.removeItem('jlr_auto');
+  try { await msalApp.clearCache(); } catch (e) {}
+  location.reload();
 }
 
 async function getToken() {
@@ -1351,10 +1351,17 @@ async function checkSession() {
     const account = (r && r.account) || msalApp.getAllAccounts()[0];
     if (account) {
       msalApp.setActiveAccount(account);
+      localStorage.setItem('jlr_hint', account.username);
       S.user = { id: account.localAccountId, email: account.username };
       await enterApp();
     } else {
       clearStaleInteraction();
+      // já entrou neste aparelho antes: volta a entrar sozinho (uma tentativa por sessão)
+      const hint = localStorage.getItem('jlr_hint');
+      if (hint && !sessionStorage.getItem('jlr_auto')) {
+        sessionStorage.setItem('jlr_auto', '1');
+        await msalApp.loginRedirect({ scopes: MS_SCOPES, loginHint: hint });
+      }
     }
   } catch (e) {
     clearStaleInteraction();
