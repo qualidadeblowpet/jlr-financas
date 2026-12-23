@@ -1297,7 +1297,13 @@ async function doLogin() {
     await msalApp.initialize();
     clearStaleInteraction();
     const hint = localStorage.getItem('jlr_hint');
-    await msalApp.loginRedirect(hint ? { scopes: MS_SCOPES, loginHint: hint } : { scopes: MS_SCOPES, prompt: 'select_account' });
+    const force = sessionStorage.getItem('jlr_force');   // a Microsoft pediu MFA: login completo, sem atalho
+    let claims = null; try { claims = sessionStorage.getItem('jlr_claims'); } catch (e) {}
+    const req = { scopes: MS_SCOPES };
+    if (force) { req.prompt = 'login'; if (hint) req.loginHint = hint; if (claims) req.claims = claims; }
+    else if (hint) req.loginHint = hint; else req.prompt = 'select_account';
+    sessionStorage.removeItem('jlr_force');
+    await msalApp.loginRedirect(req);
   }
   catch (e) { showAuthError('Erro ao entrar: ' + (e.message || e)); }
 }
@@ -1366,7 +1372,13 @@ async function checkSession() {
   } catch (e) {
     clearStaleInteraction();
     console.error('Erro ao verificar sessão:', e.message);
-    showAuthError('Erro no login: ' + (e.message || e));
+    const m = String(e.message || e);
+    if (/AADSTS50076|AADSTS50079|invalid_grant|interaction_required|multi-factor/i.test(m)) {
+      sessionStorage.setItem('jlr_force', '1');
+      if (e.claims) sessionStorage.setItem('jlr_claims', e.claims);
+      try { await msalApp.clearCache(); } catch (x) {}
+      showAuthError('A Microsoft pediu verificação em duas etapas. Clique em "Entrar com Microsoft" de novo e confirme o código/aprovação no seu celular.');
+    } else showAuthError('Erro no login: ' + m);
   }
 }
 
