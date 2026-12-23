@@ -4,9 +4,14 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>JLR Finanças — Controle Pessoal</title>
-  <meta name="theme-color" content="#000000">
+  <meta name="theme-color" content="#0A2A5E">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="JLR Finanças">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="icon" type="image/png" href="icon-192.png">
   <link rel="manifest" href="manifest.json">
-  <link rel="apple-touch-icon" href="logo.png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
@@ -610,6 +615,8 @@
     .imp-result{padding:14px 18px;background:var(--green-bg);color:var(--green-light);border-radius:var(--radius-sm);margin-bottom:14px;font-size:14px;display:none}
     @media(max-width:768px){.imp-row{grid-template-columns:1fr}}
   
+    .btn-install{width:100%;margin-bottom:10px;padding:9px;background:var(--blue-bg);border:1px solid transparent;border-radius:10px;color:var(--blue);font-size:13px;font-weight:600;font-family:inherit;cursor:pointer}
+    .btn-install:hover{background:rgba(10,100,200,.18)}
     /* ============ LAYOUT v2 (modelo Sistema da Qualidade) ============ */
     body.theme-light {
       --bg:#F4F6F9; --surface:#FFF; --surface-2:#F1F4F8; --surface-3:#E3E8EE;
@@ -688,7 +695,7 @@
 <!-- ===================== AUTH SCREEN ===================== -->
 <div id="authScreen">
   <div class="auth-box">
-    <img src="logo.png" alt="JLR Finanças" style="display:block;width:200px;height:auto;margin:0 auto 20px">
+    <img src="logo-400.png" alt="JLR Finanças" style="display:block;width:200px;height:auto;margin:0 auto 20px">
     <h2>JLR Finanças</h2>
     <p class="subtitle">Controle Pessoal</p>
     <div class="auth-error" id="authError"></div>
@@ -765,7 +772,7 @@
     <aside class="sidebar" id="sidebar">
       <button class="sidebar-close-btn" onclick="toggleSidebar(false)">&times;</button>
       <div class="sidebar-brand">
-        <img class="brand-logo" src="logo.png?v=2" alt="Logo">
+        <img class="brand-logo" src="logo-400.png" alt="Logo">
         <div><div class="brand-title">JLR Finanças</div><div class="brand-sub">Controle pessoal</div></div>
       </div>
       <nav class="sidebar-nav">
@@ -793,6 +800,7 @@
         </div>
       </nav>
       <div class="sidebar-footer">
+        <button class="btn-install" id="installBtn" onclick="installApp()" style="display:none">Instalar aplicativo</button>
         <div class="data-updated" id="dataUpdated"></div>
         <div class="user-email" id="userEmailDisplay"></div>
         <button class="btn-logout" onclick="doLogout()">Sair da conta</button>
@@ -1664,6 +1672,22 @@ async function ensureFixedTransactionsForMonth(year, month) {
 // ==========================================
 // NAVIGATION
 // ==========================================
+
+// ============ INSTALAÇÃO (PWA) ============
+let _installEvt = null;
+const _isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const _isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+function _showInstallBtn(show) { const b = document.getElementById('installBtn'); if (b) b.style.display = show ? 'block' : 'none'; }
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); _installEvt = e; if (!_isStandalone()) _showInstallBtn(true); });
+window.addEventListener('appinstalled', () => { _installEvt = null; _showInstallBtn(false); });
+async function installApp() {
+  if (_installEvt) { _installEvt.prompt(); try { await _installEvt.userChoice; } catch (e) {} _installEvt = null; _showInstallBtn(false); return; }
+  if (_isIOS) alert('No iPhone/iPad: toque no botão Compartilhar do Safari e escolha "Adicionar à Tela de Início".');
+  else alert('Para instalar: no Chrome ou Edge, abra o menu do navegador e escolha "Instalar JLR Finanças" (ou clique no ícone de instalação na barra de endereço).');
+}
+if (_isIOS && !_isStandalone()) document.addEventListener('DOMContentLoaded', () => _showInstallBtn(true));
+if ('serviceWorker' in navigator) window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
+
 function updateNavCounts() {
   const a = document.getElementById('navCountTx'), b = document.getElementById('navCountCc'), c = document.getElementById('dataUpdated');
   if (a) a.textContent = S.transactions.length || '';
