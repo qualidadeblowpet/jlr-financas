@@ -16,6 +16,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/@azure/msal-browser@3.28.1/lib/msal-browser.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <style>
     *, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
     :root {
@@ -699,6 +700,16 @@
     .an-title{font-size:13px;font-weight:500;margin:14px 0 6px}
     .an-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
     .an-note{font-size:11px;opacity:.65;margin-top:4px}
+
+    .cd{border:1px solid var(--border);border-radius:14px;padding:14px 16px;background:var(--surface);min-width:0}
+    .cd h3{font-size:13px;font-weight:500;margin:0 0 2px}
+    .cd p{font-size:12px;color:var(--text-secondary);margin:0 0 8px;line-height:1.4}
+    .cv{position:relative}
+    .lg{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
+    .lg button{display:flex;align-items:center;gap:6px;font:inherit;font-size:12px;padding:3px 9px;border-radius:99px;border:1px solid var(--border-light);background:transparent;color:var(--text);cursor:pointer}
+    .lg button.off{opacity:.4;text-decoration:line-through}
+    .lg i{width:9px;height:9px;border-radius:2px;display:inline-block}
+    .an-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}
   </style>
 </head>
 <body>
@@ -2047,9 +2058,6 @@ function renderDashboard() {
 // ==========================================
 S.anMode = S.anMode || 'short';
 function setAnalysisMode(m) { S.anMode = m; renderAnalysis(); }
-function anSvgWrap(w, h, inner, label) { return `<svg viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${escHtml(label)}" style="width:100%;height:auto;display:block">${inner}</svg>`; }
-function anLegend(items) { return '<div class="chart-legend" style="margin:0 0 8px;justify-content:flex-start;gap:14px">' + items.map(i => `<div class="chart-legend-item"><div class="chart-legend-dot" style="background:${i.color}"></div>${escHtml(i.name)}</div>`).join('') + '</div>'; }
-function anKmil(v) { return v >= 1000 ? (Math.round(v / 100) / 10).toLocaleString('pt-BR') + ' mil' : String(Math.round(v)); }
 function anMonths(startOffset, count) {
   const out = [];
   for (let i = 0; i < count; i++) { const d = new Date(S.currentDate.getFullYear(), S.currentDate.getMonth() + startOffset + i, 1); out.push({ y: d.getFullYear(), m: d.getMonth(), label: MONTHS[d.getMonth()].slice(0, 3) }); }
@@ -2057,99 +2065,86 @@ function anMonths(startOffset, count) {
 }
 const anSum = (arr, f) => arr.reduce((s, t) => s + (f ? f(t) : parseFloat(t.amount) || 0), 0);
 
-function anStacked(labels, series, cc) {
-  const W = 620, H = 240, pl = 46, pr = 10, pt = 14, pb = 28, cw = W - pl - pr, ch = H - pt - pb;
-  const totals = labels.map((_, i) => series.reduce((s, x) => s + x.values[i], 0));
-  const max = Math.max(1, ...totals) * 1.08;
-  const step = cw / labels.length, bw = Math.min(30, step * 0.62);
-  let g = '';
-  for (let k = 0; k <= 4; k++) { const v = max * k / 4, y = pt + ch - (v / max) * ch; g += `<line x1="${pl}" x2="${W - pr}" y1="${y}" y2="${y}" stroke="${cc.grid}"/><text x="${pl - 6}" y="${y + 4}" text-anchor="end" font-size="10" fill="${cc.text}">${anKmil(v)}</text>`; }
-  labels.forEach((lb, i) => {
-    const x = pl + step * i + (step - bw) / 2; let acc = 0;
-    series.forEach(s => {
-      const v = s.values[i]; if (v <= 0) return;
-      const h = (v / max) * ch, y = pt + ch - ((acc + v) / max) * ch; acc += v;
-      g += `<rect x="${x}" y="${y}" width="${bw}" height="${Math.max(h - 1, 0.5)}" fill="${s.color}" rx="2"><title>${escHtml(s.name)} — ${lb}: ${fmt(v)}</title></rect>`;
-    });
-    g += `<text x="${x + bw / 2}" y="${H - 9}" text-anchor="middle" font-size="10" fill="${cc.text}">${lb}</text>`;
-  });
-  return g;
+// ---- Gráficos interativos (Chart.js) ----
+const __ch = {};
+function chMk(id, cfg) { if (__ch[id]) { try { __ch[id].destroy(); } catch (e) {} } const el = document.getElementById(id); if (!el) return null; return (__ch[id] = new Chart(el, cfg)); }
+function chKillAll(prefix) { Object.keys(__ch).filter(k => k.startsWith(prefix)).forEach(k => { try { __ch[k].destroy(); } catch (e) {} delete __ch[k]; }); }
+function chTheme() {
+  const light = document.body.classList.contains('theme-light');
+  return { tx: light ? 'rgba(0,0,0,.55)' : 'rgba(255,255,255,.55)', grid: light ? 'rgba(0,0,0,.06)' : 'rgba(255,255,255,.07)', surf: light ? '#fff' : '#1C1C1E',
+    tipBg: light ? '#1B2430' : '#3A3A3C', BL: '#0A84FF', BL2: light ? 'rgba(10,132,255,.32)' : 'rgba(10,132,255,.38)', GN: '#30D158', GN2: light ? 'rgba(48,209,88,.38)' : 'rgba(48,209,88,.4)', OR: '#FF9F0A', VI: '#BF5AF2', RD: '#FF453A', GY: '#8E8E93' };
 }
+const chR = v => 'R$ ' + Math.round(v).toLocaleString('pt-BR');
+const chK = v => (v / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+function chBase(T) {
+  Chart.defaults.color = T.tx; Chart.defaults.font.size = 11; Chart.defaults.font.family = getComputedStyle(document.body).fontFamily; Chart.defaults.animation.duration = 500;
+  return { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false } };
+}
+const chTip = T => ({ backgroundColor: T.tipBg, titleColor: '#fff', bodyColor: '#fff', footerColor: '#fff', padding: 10, cornerRadius: 8, boxPadding: 4 });
+const chY = (T, fmt) => ({ grid: { color: T.grid }, border: { display: false }, ticks: { callback: fmt || (v => chK(v)), maxTicksLimit: 5 } });
+const chX = { grid: { display: false }, border: { display: false } };
+function chTopLabels(T, fmt) { return { id: 'topLbl', afterDatasetsDraw(ch) { const c = ch.ctx; c.save(); c.fillStyle = T.tx; c.font = '500 10px sans-serif'; c.textAlign = 'center'; ch.getDatasetMeta(0).data.forEach((b, i) => { const t = fmt(ch.data.datasets[0].data[i], i); if (t) c.fillText(t, b.x, b.y - 5); }); c.restore(); } }; }
+function chLegend(chart, boxId) {
+  const el = document.getElementById(boxId); if (!el) return;
+  el.innerHTML = chart.data.datasets.map((s, i) => `<button type="button" data-i="${i}"><i style="background:${s.backgroundColor}"></i>${escHtml(s.label)}</button>`).join('');
+  el.onclick = e => { const b = e.target.closest('button'); if (!b) return; const i = +b.dataset.i; chart.setDatasetVisibility(i, !chart.isDatasetVisible(i)); b.classList.toggle('off'); chart.update(); };
+}
+const chCard = (title, sub, id, h, extra) => `<div class="cd"><h3>${title}</h3><p>${sub}</p>${extra || ''}<div class="cv" style="height:${h}px"><canvas id="${id}"></canvas></div></div>`;
+const chNoLib = '<div class="an-note" style="padding:12px">Não foi possível carregar a biblioteca de gráficos. Verifique a conexão e atualize a página.</div>';
 
 function renderAnalysis() {
   const host = document.getElementById('analysisBody'); if (!host) return;
-  const cc = getChartColors(), mode = S.anMode;
-  document.querySelectorAll('#analysisSection .an-toggle button').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
-  let html = '';
-  if (mode === 'short') {
-    // gasto acumulado no mês × mês anterior
-    const y = S.currentDate.getFullYear(), m = S.currentDate.getMonth();
-    const pm = new Date(y, m - 1, 1);
-    const dim = new Date(y, m + 1, 0).getDate();
-    const cum = (yy, mm) => {
-      const arr = new Array(32).fill(0);
-      getMonthTransactions(yy, mm).filter(t => t.type === 'expense').forEach(t => { const d = parseInt(t.due_date.slice(8, 10)) || 1; arr[Math.min(d, 31)] += parseFloat(t.amount) || 0; });
-      let a = 0; return arr.map(v => (a += v));
-    };
-    const cur = cum(y, m), prev = cum(pm.getFullYear(), pm.getMonth());
-    const W = 620, H = 240, pl = 46, pr = 14, pt = 14, pb = 28, cw = W - pl - pr, ch = H - pt - pb;
-    const max = Math.max(1, cur[31], prev[31]) * 1.08;
-    const X = d => pl + ((d - 1) / 30) * cw, Y = v => pt + ch - (v / max) * ch;
-    let g = '';
-    for (let k = 0; k <= 4; k++) { const v = max * k / 4; g += `<line x1="${pl}" x2="${W - pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="${cc.grid}"/><text x="${pl - 6}" y="${Y(v) + 4}" text-anchor="end" font-size="10" fill="${cc.text}">${anKmil(v)}</text>`; }
-    [1, 5, 10, 15, 20, 25, 30].forEach(d => { g += `<text x="${X(d)}" y="${H - 9}" text-anchor="middle" font-size="10" fill="${cc.text}">${d}</text>`; });
-    const line = (arr, last, color, dash, w) => { let p = ''; for (let d = 1; d <= last; d++) p += (d === 1 ? 'M' : 'L') + X(d).toFixed(1) + ' ' + Y(arr[d]).toFixed(1) + ' '; return `<path d="${p}" fill="none" stroke="${color}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"${dash ? ' stroke-dasharray="' + dash + '"' : ''}/>`; };
-    g += line(prev, new Date(pm.getFullYear(), pm.getMonth() + 1, 0).getDate(), '#8E8E93', '3 4', 2);
-    g += line(cur, dim, '#0A84FF', '', 2.5);
-    g += `<circle cx="${X(dim)}" cy="${Y(cur[dim])}" r="4" fill="#0A84FF"/>`;
-    html = `<div class="an-kpis"><div><span>Despesas do mês</span><b>${fmt(cur[dim])}</b></div><div><span>Mês anterior</span><b>${fmt(prev[31])}</b></div></div>`
-      + `<div class="an-title">Gasto acumulado no mês</div>` + anLegend([{ name: 'Este mês', color: '#0A84FF' }, { name: 'Mês anterior', color: '#8E8E93' }])
-      + anSvgWrap(W, H, g, `Gasto acumulado: este mês ${fmt(cur[dim])}, mês anterior ${fmt(prev[31])}`);
-  } else {
-    const ms = anMonths(-11, 12);
-    const byMonth = ms.map(x => getMonthTransactions(x.y, x.m));
-    // 6) despesas por categoria: 5 principais + Outros
-    const tot = {};
-    byMonth.forEach(arr => arr.filter(t => t.type === 'expense').forEach(t => { const k = t.category_id || 'x'; tot[k] = (tot[k] || 0) + (parseFloat(t.amount) || 0); }));
-    const top = Object.entries(tot).sort((a, b) => b[1] - a[1]).slice(0, 5).map(e => e[0]);
-    const series = top.map(id => ({ name: getCatInfo(id === 'x' ? null : id).name, color: getCatInfo(id === 'x' ? null : id).color || '#8E8E93', values: byMonth.map(arr => anSum(arr.filter(t => t.type === 'expense' && (t.category_id || 'x') === id))) }));
-    series.push({ name: 'Outras categorias', color: '#8E8E93', values: byMonth.map(arr => anSum(arr.filter(t => t.type === 'expense' && !top.includes(t.category_id || 'x')))) });
-    const sumAll = series.map(s => s.values.reduce((a, b) => a + b, 0));
-    const avgExp = Math.round(anSum(byMonth.map(arr => anSum(arr.filter(t => t.type === 'expense'))), v => v) / 12);
-    // 7) taxa de poupança
-    const rate = byMonth.map(arr => { const inc = anSum(arr.filter(t => t.type === 'income')), exp = anSum(arr.filter(t => t.type === 'expense')); return inc > 0 ? (inc - exp) / inc * 100 : null; });
-    const valid = rate.filter(v => v !== null), avgRate = valid.length ? valid.reduce((a, b) => a + b, 0) / valid.length : 0;
-    const W2 = 300, H2 = 200, pl = 34, pr = 10, pt = 14, pb = 26, cw = W2 - pl - pr, ch = H2 - pt - pb;
-    const rmin = Math.min(0, ...valid), rmax = Math.max(10, ...valid) * 1.1, rr = (rmax - rmin) || 1;
-    const RX = i => pl + (i / 11) * cw, RY = v => pt + ch - ((v - rmin) / rr) * ch;
-    let g7 = '';
-    [rmin, (rmin + rmax) / 2, rmax].forEach(v => { g7 += `<line x1="${pl}" x2="${W2 - pr}" y1="${RY(v)}" y2="${RY(v)}" stroke="${cc.grid}"/><text x="${pl - 5}" y="${RY(v) + 4}" text-anchor="end" font-size="10" fill="${cc.text}">${Math.round(v)}%</text>`; });
-    g7 += `<line x1="${pl}" x2="${W2 - pr}" y1="${RY(avgRate)}" y2="${RY(avgRate)}" stroke="${cc.text}" stroke-width="1.2" stroke-dasharray="6 4"/>`;
-    let pth = '', started = false;
-    rate.forEach((v, i) => { if (v === null) { started = false; return; } pth += (started ? 'L' : 'M') + RX(i).toFixed(1) + ' ' + RY(v).toFixed(1) + ' '; started = true; });
-    g7 += `<path d="${pth}" fill="none" stroke="#30D158" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`;
-    rate.forEach((v, i) => { if (v !== null) g7 += `<circle cx="${RX(i)}" cy="${RY(v)}" r="3.5" fill="#30D158"><title>${ms[i].label}: ${v.toFixed(1).replace('.', ',')}%</title></circle>`; });
-    ms.forEach((x, i) => { if (i % 2 === 0 || i === 11) g7 += `<text x="${RX(i)}" y="${H2 - 8}" text-anchor="middle" font-size="10" fill="${cc.text}">${x.label}</text>`; });
-    // 8) compromissos futuros (12 meses a partir do mês exibido)
-    const fm = anMonths(0, 12);
-    const loanRe = /empr[eé]stimo|financiamento|cons[oó]rcio/i;
-    const isLoan = t => loanRe.test(getCatInfo(t.category_id).name + ' ' + (t.description || ''));
-    const groups = {};
-    S.transactions.filter(t => t.recurrence_group_id && t.type === 'expense').forEach(t => { (groups[t.recurrence_group_id] = groups[t.recurrence_group_id] || []).push(t); });
-    const fixedGroups = Object.entries(groups).filter(([, arr]) => arr.some(t => t.recurrence === 'fixed')).map(([gid, arr]) => ({ gid, last: arr.slice().sort((a, b) => b.due_date.localeCompare(a.due_date))[0], marks: serieMarks(gid) }));
-    const fixed = fm.map(x => { const ym = x.y + '-' + String(x.m + 1).padStart(2, '0'); return anSum(fixedGroups.filter(g => !g.marks.skip.has(ym) && !(g.marks.end && ym >= g.marks.end)), g => parseFloat(g.last.amount) || 0); });
-    const inst = fm.map(x => getMonthTransactions(x.y, x.m).filter(t => t.type === 'expense' && t.recurrence === 'installment'));
-    const parc = inst.map(arr => anSum(arr.filter(t => !isLoan(t))));
-    const loan = inst.map(arr => anSum(arr.filter(isLoan)));
-    const s8 = [{ name: 'Parcelas', color: '#0A84FF', values: parc }, { name: 'Despesas fixas', color: '#FF9F0A', values: fixed }, { name: 'Empréstimos e consórcio', color: '#BF5AF2', values: loan }];
-    const total12 = anSum(s8.flatMap(s => s.values), v => v);
-    html = `<div class="an-kpis"><div><span>Média de gasto mensal (12 meses)</span><b>${fmt(avgExp)}</b></div><div><span>Taxa de poupança média</span><b>${avgRate.toFixed(0)}%</b></div><div><span>Comprometido nos próximos 12 meses</span><b>${fmt(total12)}</b></div></div>`
-      + `<div class="an-title">Despesas por categoria ao longo do tempo</div>` + anLegend(series.map(s => ({ name: s.name, color: s.color })))
-      + anSvgWrap(620, 240, anStacked(ms.map(x => x.label), series, cc), 'Despesas por categoria nos últimos 12 meses, 5 principais e demais agrupadas')
-      + `<div class="an-grid"><div><div class="an-title">Taxa de poupança (% da receita)</div>${anSvgWrap(W2, H2, g7, 'Taxa de poupança mensal, média de ' + avgRate.toFixed(0) + '%')}</div>`
-      + `<div><div class="an-title">Compromissos futuros (próximos 12 meses)</div>${anLegend(s8.map(s => ({ name: s.name, color: s.color })))}${anSvgWrap(620, 240, anStacked(fm.map(x => x.label), s8, cc), 'Compromissos futuros mês a mês, em parcelas, despesas fixas e empréstimos')}<div class="an-note">Despesas fixas são uma projeção do último valor de cada uma.</div></div></div>`;
+  document.querySelectorAll('#analysisSection .an-toggle button').forEach(b => b.classList.toggle('active', b.dataset.mode === S.anMode));
+  chKillAll('an_');
+  if (typeof Chart === 'undefined') { host.innerHTML = chNoLib; return; }
+  const T = chTheme(), base = chBase(T);
+  if (S.anMode === 'short') {
+    const y = S.currentDate.getFullYear(), m = S.currentDate.getMonth(), pm = new Date(y, m - 1, 1);
+    const cum = (yy, mm) => { const arr = new Array(32).fill(0); getMonthTransactions(yy, mm).filter(t => t.type === 'expense').forEach(t => { const d = parseInt(t.due_date.slice(8, 10)) || 1; arr[Math.min(d, 31)] += parseFloat(t.amount) || 0; }); let a = 0; return arr.slice(1).map(v => (a += v)); };
+    const dim = new Date(y, m + 1, 0).getDate(), pdim = new Date(pm.getFullYear(), pm.getMonth() + 1, 0).getDate();
+    const cur = cum(y, m).slice(0, dim), pre = cum(pm.getFullYear(), pm.getMonth()).slice(0, pdim);
+    const tc = cur[cur.length - 1] || 0, tp = pre[pre.length - 1] || 0, dif = tp > 0 ? Math.round((tc - tp) / tp * 100) : null;
+    host.innerHTML = `<div class="an-kpis"><div><span>Despesas do mês</span><b>${fmt(tc)}</b></div><div><span>Mês anterior</span><b>${fmt(tp)}</b></div>${dif !== null ? `<div><span>Diferença</span><b style="color:var(${dif > 0 ? '--red' : '--green-light'})">${dif > 0 ? '+' : ''}${dif}%</b></div>` : ''}</div>`
+      + chCard('Gasto acumulado no mês', 'Passe o mouse para comparar o mesmo dia nos dois meses', 'an_acum', 260);
+    chMk('an_acum', { type: 'line', data: { labels: Array.from({ length: Math.max(dim, pdim) }, (_, i) => i + 1), datasets: [
+      { label: 'Este mês', data: cur, borderColor: T.BL, backgroundColor: 'rgba(10,132,255,.10)', fill: true, tension: .25, borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 5 },
+      { label: 'Mês anterior', data: pre, borderColor: T.GY, borderDash: [2, 4], borderWidth: 2, pointRadius: 0, pointHoverRadius: 4, tension: .25 }] },
+      options: { ...base, plugins: { legend: { position: 'top', align: 'end', labels: { usePointStyle: true, boxWidth: 8 } }, tooltip: { ...chTip(T), callbacks: { title: i => 'Dia ' + i[0].label, label: c => c.dataset.label + ': ' + chR(c.parsed.y) } } }, scales: { x: { grid: { display: false }, border: { display: false }, ticks: { maxTicksLimit: 8 } }, y: chY(T) } } });
+    return;
   }
-  host.innerHTML = html;
+  // ---- longo prazo ----
+  let ms = anMonths(-11, 12); let byMonth = ms.map(x => getMonthTransactions(x.y, x.m));
+  const first = byMonth.findIndex(arr => arr.some(t => t.type === 'expense'));
+  if (first > 0) { ms = ms.slice(first); byMonth = byMonth.slice(first); }
+  const tot = {}; byMonth.forEach(arr => arr.filter(t => t.type === 'expense').forEach(t => { const k = t.category_id || 'x'; tot[k] = (tot[k] || 0) + (parseFloat(t.amount) || 0); }));
+  const top = Object.entries(tot).sort((a, b) => b[1] - a[1]).slice(0, 5).map(e => e[0]);
+  const cats = top.map(id => { const ci = getCatInfo(id === 'x' ? null : id); return { label: ci.name, data: byMonth.map(arr => anSum(arr.filter(t => t.type === 'expense' && (t.category_id || 'x') === id))), backgroundColor: ci.color || T.GY }; });
+  cats.push({ label: 'Outras categorias', data: byMonth.map(arr => anSum(arr.filter(t => t.type === 'expense' && !top.includes(t.category_id || 'x')))), backgroundColor: T.GY });
+  const expTot = byMonth.map(arr => anSum(arr.filter(t => t.type === 'expense')));
+  const avgExp = expTot.length ? expTot.reduce((a, b) => a + b, 0) / expTot.length : 0;
+  const rate = byMonth.map(arr => { const inc = anSum(arr.filter(t => t.type === 'income')), exp = anSum(arr.filter(t => t.type === 'expense')); return inc > 0 ? Math.round((inc - exp) / inc * 1000) / 10 : null; });
+  const valid = rate.filter(v => v !== null), avgRate = valid.length ? valid.reduce((a, b) => a + b, 0) / valid.length : 0;
+  const fm = anMonths(0, 12), loanRe = /empr[eé]stimo|financiamento|cons[oó]rcio/i;
+  const isLoan = t => loanRe.test(getCatInfo(t.category_id).name + ' ' + (t.description || ''));
+  const groups = {}; S.transactions.filter(t => t.recurrence_group_id && t.type === 'expense').forEach(t => { (groups[t.recurrence_group_id] = groups[t.recurrence_group_id] || []).push(t); });
+  const fixedGroups = Object.entries(groups).filter(([, arr]) => arr.some(t => t.recurrence === 'fixed')).map(([gid, arr]) => ({ last: arr.slice().sort((a, b) => b.due_date.localeCompare(a.due_date))[0], marks: serieMarks(gid) }));
+  const fixed = fm.map(x => { const ym = x.y + '-' + String(x.m + 1).padStart(2, '0'); return anSum(fixedGroups.filter(g => !g.marks.skip.has(ym) && !(g.marks.end && ym >= g.marks.end)), g => parseFloat(g.last.amount) || 0); });
+  const inst = fm.map(x => getMonthTransactions(x.y, x.m).filter(t => t.type === 'expense' && t.recurrence === 'installment'));
+  const s8 = [{ label: 'Parcelas', data: inst.map(a => anSum(a.filter(t => !isLoan(t)))), backgroundColor: T.BL }, { label: 'Despesas fixas', data: fixed, backgroundColor: T.OR }, { label: 'Empréstimos e consórcio', data: inst.map(a => anSum(a.filter(isLoan))), backgroundColor: T.VI }];
+  const total12 = s8.reduce((s, x) => s + x.data.reduce((a, b) => a + b, 0), 0);
+  host.innerHTML = `<div class="an-kpis"><div><span>Média de gasto mensal</span><b>${fmt(avgExp)}</b></div><div><span>Taxa de poupança média</span><b>${avgRate.toFixed(0)}%</b></div><div><span>Comprometido em 12 meses</span><b>${fmt(total12)}</b></div></div>`
+    + `<div class="cd" style="margin-bottom:12px"><h3>Despesas por categoria ao longo do tempo</h3><p>Valores em R$ mil. 5 principais e as demais agrupadas. Clique na legenda para ocultar uma categoria. Só aparecem os meses com lançamentos.</p><div class="lg" id="an_lg6"></div><div class="cv" style="height:250px"><canvas id="an_c6"></canvas></div></div>`
+    + `<div class="an-grid">${chCard('Taxa de poupança', 'Percentual da receita que sobra. A linha tracejada é a média', 'an_c7', 230)}${chCard('Compromissos futuros', 'Valores em R$ mil, próximos 12 meses. Clique na legenda para filtrar. Despesas fixas são projeção.', 'an_c8', 230, '<div class="lg" id="an_lg8"></div>')}</div>`;
+  const stackOpts = { ...base, plugins: { legend: { display: false }, tooltip: { ...chTip(T), itemSort: (a, b) => b.datasetIndex - a.datasetIndex, callbacks: { label: c => c.dataset.label + ': ' + chR(c.parsed.y), footer: it => 'Total: ' + chR(it.reduce((s, i) => s + i.parsed.y, 0)) } } }, scales: { x: { stacked: true, ...chX }, y: { stacked: true, ...chY(T) } } };
+  const dsStyle = { borderColor: T.surf, borderWidth: 1, borderSkipped: false, maxBarThickness: 44, borderRadius: 3 };
+  const c6 = chMk('an_c6', { type: 'bar', data: { labels: ms.map(x => x.label), datasets: cats.map(c => ({ ...c, ...dsStyle })) }, options: stackOpts });
+  if (c6) chLegend(c6, 'an_lg6');
+  chMk('an_c7', { type: 'line', data: { labels: ms.map(x => x.label), datasets: [
+    { data: rate, tension: .3, borderWidth: 2.5, pointRadius: 4, pointHoverRadius: 7, spanGaps: false, pointBackgroundColor: rate.map(v => v !== null && v < 0 ? T.OR : T.GN), borderColor: T.GN, segment: { borderColor: c => (c.p1.parsed.y < 0 ? T.OR : T.GN) } },
+    { data: ms.map(() => Math.round(avgRate * 10) / 10), borderColor: T.tx, borderWidth: 1.2, borderDash: [6, 4], pointRadius: 0, pointHoverRadius: 0 }] },
+    options: { ...base, plugins: { legend: { display: false }, tooltip: { ...chTip(T), filter: i => i.datasetIndex === 0, callbacks: { label: c => c.parsed.y.toLocaleString('pt-BR') + '% da receita' } } }, scales: { x: chX, y: chY(T, v => v + '%') } } });
+  const c8 = chMk('an_c8', { type: 'bar', data: { labels: fm.map(x => x.label), datasets: s8.map(c => ({ ...c, ...dsStyle, maxBarThickness: 22 })) }, options: stackOpts });
+  if (c8) chLegend(c8, 'an_lg8');
 }
 
 // ==========================================
@@ -2174,87 +2169,48 @@ function parcIncome(y, m) {
 }
 function renderParcelamentosCharts() {
   const host = document.getElementById('parcCharts'); if (!host) return;
-  const cc = getChartColors();
+  chKillAll('pc_');
   const start = new Date(S.currentDate.getFullYear(), S.currentDate.getMonth(), 1);
   const startKey = start.getFullYear() + '-' + String(start.getMonth() + 1).padStart(2, '0');
   const inst = S.transactions.filter(t => t.type === 'expense' && t.recurrence === 'installment' && t.due_date && parcMonthKey(t) >= startKey);
   if (!inst.length) { host.innerHTML = ''; return; }
-  const groups = {};
-  inst.forEach(t => { const k = t.recurrence_group_id || t.id; (groups[k] = groups[k] || []).push(t); });
+  if (typeof Chart === 'undefined') { host.innerHTML = chNoLib; return; }
+  const T = chTheme(), base = chBase(T);
+  const groups = {}; inst.forEach(t => { const k = t.recurrence_group_id || t.id; (groups[k] = groups[k] || []).push(t); });
   const list = Object.values(groups).map(arr => {
     arr.sort((a, b) => parcMonthKey(a).localeCompare(parcMonthKey(b)));
     const last = arr[arr.length - 1];
     const name = String(arr[0].description || '').replace(/\s*[-–(]*\s*parcela\s+\d+\s*(?:\/|de)\s*\d+\s*\)?/i, '').replace(/\s*-?\s*\d+\s*\/\s*\d+\s*$/, '').trim() || 'Sem descrição';
-    return { name: name + (last.installment_total ? ' (' + last.installment_total + 'x)' : ''), total: anSum(arr), end: parcMonthKey(last), lastAmt: parseFloat(last.amount) || 0, n: arr.length };
+    return { name: name + (last.installment_total ? ' (' + last.installment_total + 'x)' : ''), total: anSum(arr), end: parcMonthKey(last), lastAmt: parseFloat(last.amount) || 0 };
   });
   const grand = list.reduce((s, g) => s + g.total, 0);
-  const months13 = anMonths(0, 13);
-  const keyOf = x => x.y + '-' + String(x.m + 1).padStart(2, '0');
-  const perMonth = months13.map(x => anSum(inst.filter(t => parcMonthKey(t) === keyOf(x))));
+  const m13 = anMonths(0, 13), keyOf = x => x.y + '-' + String(x.m + 1).padStart(2, '0');
+  const lbl = m13.map((x, i) => x.label + (i === 0 || x.m === 0 ? '/' + String(x.y).slice(2) : ''));
+  const perMonth = m13.map(x => anSum(inst.filter(t => parcMonthKey(t) === keyOf(x))));
   const lastEnd = list.reduce((a, g) => g.end > a ? g.end : a, startKey);
   const lastLbl = MONTHS[parseInt(lastEnd.slice(5, 7)) - 1].slice(0, 3) + '/' + lastEnd.slice(0, 4);
-  const W = 620, H = 230, pl = 46, pr = 10, pt = 16, pb = 28, cw = W - pl - pr, ch = H - pt - pb;
-  const axis = (max, fmtv, g0) => { let g = ''; for (let k = 0; k <= 4; k++) { const v = max * k / 4, y = pt + ch - (v / max) * ch; g += `<line x1="${pl}" x2="${W - pr}" y1="${y}" y2="${y}" stroke="${cc.grid}"/><text x="${pl - 6}" y="${y + 4}" text-anchor="end" font-size="10" fill="${cc.text}">${fmtv(v)}</text>`; } return g; };
-  const bars = (labels, vals, color, tip, topLabels) => {
-    const max = Math.max(1, ...vals) * 1.15, step = cw / labels.length, bw = Math.min(30, step * 0.62);
-    let g = axis(max, anKmil);
-    labels.forEach((lb, i) => {
-      const x = pl + step * i + (step - bw) / 2, h = (vals[i] / max) * ch, y = pt + ch - h;
-      if (vals[i] > 0) g += `<rect x="${x}" y="${y}" width="${bw}" height="${h}" fill="${color}" rx="3"><title>${escHtml(tip(i))}</title></rect>`;
-      if (topLabels && topLabels[i]) g += `<text x="${x + bw / 2}" y="${y - 4}" text-anchor="middle" font-size="10" fill="${cc.text}">${topLabels[i]}</text>`;
-      g += `<text x="${x + bw / 2}" y="${H - 9}" text-anchor="middle" font-size="10" fill="${cc.text}">${lb}</text>`;
-    });
-    return g;
-  };
-  const lbl13 = months13.map((x, i) => x.label + (i === 0 || x.m === 0 ? '/' + String(x.y).slice(2) : ''));
-  const svgA = anSvgWrap(W, H, bars(lbl13, perMonth, '#0A84FF', i => lbl13[i] + ': ' + fmt(perMonth[i])), 'Total de parcelas por mês, a partir do mês exibido');
-  // B) mais pesados
+  const endsBy = {}; list.forEach(g => { const e = endsBy[g.end] = endsBy[g.end] || { n: 0, v: 0 }; e.n++; e.v += g.lastAmt; });
+  const ev = m13.map(x => (endsBy[keyOf(x)] ? endsBy[keyOf(x)].v : 0)), en = m13.map(x => (endsBy[keyOf(x)] ? endsBy[keyOf(x)].n : 0));
+  const later = list.filter(g => g.end > keyOf(m13[12]));
   const sorted = list.slice().sort((a, b) => b.total - a.total);
   const topB = sorted.slice(0, 8), outros = sorted.slice(8).reduce((s, g) => s + g.total, 0);
-  const rowsB = topB.map(g => ({ name: g.name, v: g.total, c: '#0A84FF' })).concat(outros > 0 ? [{ name: 'Outros ' + (sorted.length - 8) + ' itens', v: outros, c: '#8E8E93' }] : []);
-  if (rowsB.length && sorted[0].total / grand > 0.3) rowsB[0].c = '#FF9F0A';
-  const bmax = Math.max(1, ...rowsB.map(r => r.v)), rh = 30;
-  let gB = '';
-  rowsB.forEach((r, i) => {
-    const y = i * rh + 4, bw = (r.v / bmax) * 250;
-    gB += `<text x="0" y="${y + 17}" font-size="11" fill="${cc.text}">${escHtml(r.name.length > 26 ? r.name.slice(0, 25) + '…' : r.name)}</text><rect x="190" y="${y + 4}" width="${bw}" height="16" rx="3" fill="${r.c}"><title>${escHtml(r.name)}: ${fmt(r.v)} (${Math.round(r.v / grand * 100)}%)</title></rect><text x="${190 + bw + 6}" y="${y + 17}" font-size="11" fill="${cc.text}">${fmt(r.v).replace('R$ ', '')} · ${Math.round(r.v / grand * 100)}%</text>`;
-  });
-  const svgB = anSvgWrap(560, rowsB.length * rh + 8, gB, 'Quanto falta pagar em cada parcelamento');
-  // C) términos por mês
-  const endsBy = {}; list.forEach(g => { const e = endsBy[g.end] = endsBy[g.end] || { n: 0, v: 0 }; e.n++; e.v += g.lastAmt; });
-  const endKeys = months13.map(keyOf);
-  const cv = endKeys.map(k => (endsBy[k] ? endsBy[k].v : 0)), cn = endKeys.map(k => (endsBy[k] ? endsBy[k].n : 0));
-  const later = list.filter(g => g.end > endKeys[12]);
-  const svgC = anSvgWrap(W, H, bars(lbl13, cv, '#30D158', i => lbl13[i] + ': ' + cn[i] + ' parcelamento(s) terminam, liberando ' + fmt(cv[i]) + '/mês', cn.map(n => n ? n + 'x' : '')), 'Parcela mensal liberada por mês de término');
-  const laterNote = later.length ? `<div class="an-note">Depois de ${lbl13[12]}: ${later.length} parcelamento(s), liberando ${fmt(anSum(later.map(g => g.lastAmt), v => v))}/mês até ${lastLbl}.</div>` : '';
-  // D) peso na renda
-  const pct = months13.map((x, i) => { const inc = parcIncome(x.y, x.m); return inc > 0 ? perMonth[i] / inc * 100 : null; });
-  const valid = pct.filter(v => v !== null);
-  let svgD = '';
-  if (valid.length) {
-    const dmax = Math.max(35, ...valid) * 1.1, step = cw / 12;
-    const DX = i => pl + i * step, DY = v => pt + ch - (v / dmax) * ch;
-    let g = '';
-    for (let k = 0; k <= 4; k++) { const v = dmax * k / 4; g += `<line x1="${pl}" x2="${W - pr}" y1="${DY(v)}" y2="${DY(v)}" stroke="${cc.grid}"/><text x="${pl - 6}" y="${DY(v) + 4}" text-anchor="end" font-size="10" fill="${cc.text}">${Math.round(v)}%</text>`; }
-    g += `<line x1="${pl}" x2="${W - pr}" y1="${DY(30)}" y2="${DY(30)}" stroke="${cc.text}" stroke-width="1.2" stroke-dasharray="6 4"/><text x="${W - pr}" y="${DY(30) - 4}" text-anchor="end" font-size="10" fill="${cc.text}">referência 30%</text>`;
-    let p = '', on = false; pct.forEach((v, i) => { if (v === null) { on = false; return; } p += (on ? 'L' : 'M') + DX(i).toFixed(1) + ' ' + DY(v).toFixed(1) + ' '; on = true; });
-    g += `<path d="${p}" fill="none" stroke="#FF9F0A" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`;
-    pct.forEach((v, i) => { if (v !== null) g += `<circle cx="${DX(i)}" cy="${DY(v)}" r="3.5" fill="#FF9F0A"><title>${lbl13[i]}: ${v.toFixed(1).replace('.', ',')}% da renda</title></circle>`; g += `<text x="${DX(i)}" y="${H - 9}" text-anchor="middle" font-size="10" fill="${cc.text}">${lbl13[i]}</text>`; });
-    svgD = anSvgWrap(W, H, g, 'Percentual da renda comprometido com parcelas');
-  }
-  host.innerHTML = `
-    <div class="an-kpis">
-      <div><span>Total ainda a pagar</span><b>${fmt(grand)}</b></div>
-      <div><span>Parcelamentos ativos</span><b>${list.length}</b></div>
-      <div><span>Parcelas do mês</span><b>${fmt(perMonth[0])}</b></div>
-      <div><span>Quita tudo em</span><b>${lastLbl}</b></div>
-    </div>
-    <div class="section"><div class="section-header"><span class="section-title">Total de parcelas por mês</span></div><div class="section-body">${svgA}</div></div>
-    <div class="an-grid">
-      <div class="section"><div class="section-header"><span class="section-title">Quem pesa mais no que falta pagar</span></div><div class="section-body">${svgB}</div></div>
-      <div class="section"><div class="section-header"><span class="section-title">O que termina em cada mês</span></div><div class="section-body">${svgC}<div class="an-note">Parcela mensal que sai do orçamento; o número acima é a quantidade de parcelamentos que terminam.</div>${laterNote}</div></div>
-    </div>
-    ${svgD ? `<div class="section"><div class="section-header"><span class="section-title">Peso das parcelas sobre a renda</span></div><div class="section-body">${svgD}<div class="an-note">Receita do mês, incluindo a projeção das receitas fixas dos meses que ainda não foram abertos.</div></div></div>` : ''}`;
+  const bl = topB.map(g => g.name).concat(outros > 0 ? ['Outros ' + (sorted.length - 8) + ' itens'] : []);
+  const bv = topB.map(g => g.total).concat(outros > 0 ? [outros] : []);
+  const pct = m13.map((x, i) => { const inc = parcIncome(x.y, x.m); return inc > 0 ? Math.round(perMonth[i] / inc * 1000) / 10 : null; });
+  host.innerHTML = `<div class="an-kpis"><div><span>Total ainda a pagar</span><b>${fmt(grand)}</b></div><div><span>Parcelamentos ativos</span><b>${list.length}</b></div><div><span>Parcelas do mês</span><b>${fmt(perMonth[0])}</b></div><div><span>Quita tudo em</span><b>${lastLbl}</b></div></div>`
+    + `<div class="an-grid" style="margin-bottom:12px">${chCard('Total de parcelas por mês', 'Valores em R$ mil. O mês exibido está em destaque', 'pc_a', 220)}${chCard('O que termina em cada mês', 'Parcela mensal liberada e quantos parcelamentos acabam' + (later.length ? '. Depois de ' + lbl[12] + ': ' + later.length + ' parcelamento(s), até ' + lastLbl : ''), 'pc_c', 220)}</div>`
+    + `<div class="an-grid" style="margin-bottom:16px">${chCard('Quem pesa mais no que falta pagar', 'Passe o mouse para ver valor e percentual', 'pc_b', Math.max(200, bl.length * 30 + 20))}${chCard('Peso das parcelas sobre a renda', 'Percentual da receita do mês. Laranja = acima de 30%. Meses futuros usam a projeção das receitas fixas', 'pc_d', Math.max(200, bl.length * 30 + 20))}</div>`;
+  chMk('pc_a', { type: 'bar', data: { labels: lbl, datasets: [{ data: perMonth, borderRadius: 6, borderSkipped: false, maxBarThickness: 26, backgroundColor: perMonth.map((_, i) => i ? T.BL2 : T.BL), hoverBackgroundColor: T.BL }] }, plugins: [chTopLabels(T, v => chK(v))],
+    options: { ...base, layout: { padding: { top: 14 } }, plugins: { legend: { display: false }, tooltip: { ...chTip(T), callbacks: { label: c => chR(c.parsed.y) } } }, scales: { x: { ...chX, ticks: { font: { size: 10 }, maxRotation: 0 } }, y: chY(T) } } });
+  chMk('pc_c', { type: 'bar', data: { labels: lbl, datasets: [{ data: ev, borderRadius: 6, borderSkipped: false, maxBarThickness: 26, backgroundColor: ev.map(v => v > 1000 ? T.GN : T.GN2), hoverBackgroundColor: T.GN }] }, plugins: [chTopLabels(T, (v, i) => (en[i] ? en[i] + 'x' : ''))],
+    options: { ...base, layout: { padding: { top: 14 } }, plugins: { legend: { display: false }, tooltip: { ...chTip(T), callbacks: { label: c => chR(c.parsed.y) + ' liberados', afterLabel: c => en[c.dataIndex] + ' parcelamento(s) terminam' } } }, scales: { x: { ...chX, ticks: { font: { size: 10 }, maxRotation: 0 } }, y: chY(T) } } });
+  const pctLbl = { id: 'pctLbl', afterDatasetsDraw(ch) { const c = ch.ctx; c.save(); c.fillStyle = T.tx; c.font = '500 10px sans-serif'; c.textBaseline = 'middle'; ch.getDatasetMeta(0).data.forEach((b, i) => c.fillText(chK(bv[i]) + ' mil · ' + Math.round(bv[i] / grand * 100) + '%', b.x + 6, b.y)); c.restore(); } };
+  chMk('pc_b', { type: 'bar', data: { labels: bl, datasets: [{ data: bv, borderRadius: 5, borderSkipped: false, barThickness: 16, backgroundColor: bv.map((v, i) => (i === bv.length - 1 && outros > 0 ? T.GY : (i === 0 && v / grand > 0.3 ? T.OR : T.BL))) }] }, plugins: [pctLbl],
+    options: { ...base, indexAxis: 'y', interaction: { mode: 'nearest', intersect: true }, layout: { padding: { right: 78 } }, plugins: { legend: { display: false }, tooltip: { ...chTip(T), callbacks: { label: c => chR(c.parsed.x) + ' (' + Math.round(c.parsed.x / grand * 100) + '% do total)' } } }, scales: { x: { display: false, grid: { display: false } }, y: { grid: { display: false }, border: { display: false }, ticks: { font: { size: 11 }, callback(v) { const t = this.getLabelForValue(v); const n = this.chart.width < 420 ? 15 : 22; return t.length > n ? t.slice(0, n - 1) + '…' : t; } } } } } });
+  chMk('pc_d', { type: 'line', data: { labels: lbl, datasets: [
+    { data: pct, fill: true, tension: .35, borderWidth: 2.5, pointRadius: 3, pointHoverRadius: 6, spanGaps: false, pointBackgroundColor: pct.map(v => (v !== null && v > 30 ? T.OR : T.GN)), borderColor: T.GN, backgroundColor: 'rgba(255,159,10,.08)', segment: { borderColor: c => (c.p1.parsed.y > 30 ? T.OR : T.GN) } },
+    { data: lbl.map(() => 30), borderColor: T.tx, borderWidth: 1.2, borderDash: [6, 4], pointRadius: 0, pointHoverRadius: 0 }] },
+    options: { ...base, plugins: { legend: { display: false }, tooltip: { ...chTip(T), filter: i => i.datasetIndex === 0, callbacks: { label: c => c.parsed.y.toLocaleString('pt-BR') + '% da renda' } } }, scales: { x: { ...chX, ticks: { font: { size: 10 }, maxRotation: 0 } }, y: { ...chY(T, v => v + '%'), min: 0 } } } });
 }
 
 function renderDashboardTab(tab) {
