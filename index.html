@@ -1650,13 +1650,37 @@ async function generateInstallments(base) {
   return await dbInsertTransactions(created);
 }
 
-async function ensureFixedTransactionsForMonth(year, month) {
+// Marcas de exclusão de séries fixas (guardadas na lista JLR_Importados): evitam que o app recrie o mês excluído
+function serieMarks(gid) {
+  const skip = new Set(); let end = null;
+  (S.imports || []).forEach(r => {
+    const m = /^serie:(.+?):(skip|end):(\d{4}-\d{2})$/.exec(r.ref || '');
+    if (!m || m[1] !== gid) return;
+    if (m[2] === 'skip') skip.add(m[3]); else if (!end || m[3] < end) end = m[3];
+  });
+  return { skip, end };
+}
+async function addSerieMark(gid, kind, ym) {
+  const ref = 'serie:' + gid + ':' + kind + ':' + ym;
+  if ((S.imports || []).some(r => r.ref === ref)) return;
+  const reg = { id: generateId(), ref, date: ym + '-01', amount: 0, description: 'Série fixa: ' + (kind === 'skip' ? 'mês excluído' : 'encerrada'), source: 'serie', status: 'serie', tx_id: '', created_at: new Date().toISOString() };
+  const r = await insertMany('imports', [reg]);
+  S.imports.push((r && r[0]) || reg);
+}
+let _fixedLock = Promise.resolve();
+function ensureFixedTransactionsForMonth(year, month) {
+  _fixedLock = _fixedLock.then(() => _ensureFixed(year, month)).catch(e => console.error(e));
+  return _fixedLock;
+}
+async function _ensureFixed(year, month) {
   const templates = S.transactions.filter(t => t.recurrence === 'fixed');
   const prefix = year + '-' + String(month+1).padStart(2,'0');
   const existing = S.transactions.filter(t => t.due_date && t.due_date.startsWith(prefix) && t.recurrence_group_id);
   const existingGroups = new Set(existing.map(t => t.recurrence_group_id));
   const toCreate = templates.filter(t => {
     if (existingGroups.has(t.recurrence_group_id)) return false;
+    const mk = serieMarks(t.recurrence_group_id);
+    if (mk.skip.has(prefix) || (mk.end && prefix >= mk.end)) return false;
     const tplDate = new Date(t.due_date + 'T00:00:00');
     const tplYear = tplDate.getFullYear();
     const tplMonth = tplDate.getMonth();
@@ -2579,6 +2603,8 @@ async function editTransaction(id) {
   openModal('transactionModal');
 }
 
+function isFixedGroup(gid) { return S.transactions.some(x => x.recurrence_group_id === gid && x.recurrence === 'fixed'); }
+
 async function deleteFromModal() {
   const id = document.getElementById('editTransId').value;
   const groupId = document.getElementById('editTransGroupId').value;
@@ -2601,9 +2627,18 @@ async function deleteFromModal() {
       if (action === 'cancel') { setBtnLoading(deleteBtn, false, 'Excluir'); return; }
 
       let ok = false;
+      const ym = (t.due_date || '').slice(0, 7);
+      const wasTemplate = t.recurrence === 'fixed';
       if (action === 'single') {
         ok = await dbDeleteTransaction(id);
+        if (ok && wasTemplate) {   // a "base" da série fixa saiu: a próxima ocorrência vira a nova base
+          const next = S.transactions.filter(x => x.recurrence_group_id === groupId && x.id !== id && x.due_date > t.due_date).sort((a, b) => a.due_date.localeCompare(b.due_date))[0];
+          if (next) await dbUpdateTransaction(next.id, { recurrence: 'fixed' });
+        }
+        const still = S.transactions.some(x => x.id !== id && x.recurrence_group_id === groupId && (x.due_date || '').startsWith(ym));
+        if (ok && !still) await addSerieMark(groupId, 'skip', ym);
       } else if (action === 'future') {
+        if (isFixedGroup(groupId)) await addSerieMark(groupId, 'end', ym);
         ok = await dbDeleteAllFutureByGroup(groupId, t.due_date);
       } else if (action === 'all') {
         ok = await dbDeleteTransactionsByGroupAll(groupId);
