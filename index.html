@@ -710,6 +710,16 @@
     .lg button.off{opacity:.4;text-decoration:line-through}
     .lg i{width:9px;height:9px;border-radius:2px;display:inline-block}
     .an-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}
+
+    .hm-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+    .hm{width:100%;border-collapse:separate;border-spacing:3px;font-size:12px;min-width:520px}
+    .hm th,.hm td{padding:7px 6px;text-align:center;border-radius:6px;font-variant-numeric:tabular-nums;white-space:nowrap}
+    .hm thead th{font-weight:500;color:var(--text-secondary);font-size:11px}
+    .hm .hm-name{text-align:left;font-weight:500;position:sticky;left:0;background:var(--surface);padding-left:2px;min-width:110px}
+    .hm .hm-name i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:7px}
+    .hm td{background:var(--overlay);cursor:default}
+    .hm .hm-avg{color:var(--text-secondary);background:transparent}
+    .hm-total td,.hm-total th{font-weight:500}
   </style>
 </head>
 <body>
@@ -2092,6 +2102,19 @@ function chLegend(chart, boxId) {
 const chCard = (title, sub, id, h, extra) => `<div class="cd"><h3>${title}</h3><p>${sub}</p>${extra || ''}<div class="cv" style="height:${h}px"><canvas id="${id}"></canvas></div></div>`;
 const chNoLib = '<div class="an-note" style="padding:12px">Não foi possível carregar a biblioteca de gráficos. Verifique a conexão e atualize a página.</div>';
 
+function chHex(h, a) { const n = parseInt(String(h || '#8E8E93').replace('#', '').padEnd(6, '8').slice(0, 6), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; }
+function chHeatmap(cats, ms, T) {
+  const mil = v => (v <= 0 ? '–' : (v / 1000).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }));
+  const totByMonth = ms.map((_, i) => cats.reduce((s, c) => s + (c.data[i] || 0), 0));
+  const maxTot = Math.max(1, ...totByMonth);
+  let h = '<div class="hm-wrap"><table class="hm"><thead><tr><th></th>' + ms.map(x => `<th>${escHtml(x.label)}</th>`).join('') + '<th>Média</th></tr></thead><tbody>';
+  cats.forEach(c => {
+    const mx = Math.max(1, ...c.data), avg = c.data.reduce((a, b) => a + b, 0) / (c.data.length || 1);
+    h += `<tr><th class="hm-name"><i style="background:${c.backgroundColor}"></i>${escHtml(c.label)}</th>` + c.data.map((v, i) => `<td title="${escHtml(c.label)} — ${escHtml(ms[i].label)}: ${chR(v)}" style="${v > 0 ? 'background:' + chHex(c.backgroundColor, 0.12 + 0.6 * (v / mx)) : ''}">${mil(v)}</td>`).join('') + `<td class="hm-avg">${mil(avg)}</td></tr>`;
+  });
+  h += '<tr class="hm-total"><th class="hm-name">Total do mês</th>' + totByMonth.map((v, i) => `<td title="Total ${escHtml(ms[i].label)}: ${chR(v)}" style="background:rgba(10,132,255,${(0.08 + 0.4 * (v / maxTot)).toFixed(2)})">${mil(v)}</td>`).join('') + `<td class="hm-avg">${mil(totByMonth.reduce((a, b) => a + b, 0) / (totByMonth.length || 1))}</td></tr></tbody></table></div>`;
+  return h;
+}
 function renderAnalysis() {
   const host = document.getElementById('analysisBody'); if (!host) return;
   document.querySelectorAll('#analysisSection .an-toggle button').forEach(b => b.classList.toggle('active', b.dataset.mode === S.anMode));
@@ -2133,16 +2156,16 @@ function renderAnalysis() {
   const s8 = [{ label: 'Parcelas', data: inst.map(a => anSum(a.filter(t => !isLoan(t)))), backgroundColor: T.BL }, { label: 'Despesas fixas', data: fixed, backgroundColor: T.OR }, { label: 'Empréstimos e consórcio', data: inst.map(a => anSum(a.filter(isLoan))), backgroundColor: T.VI }];
   const total12 = s8.reduce((s, x) => s + x.data.reduce((a, b) => a + b, 0), 0);
   host.innerHTML = `<div class="an-kpis"><div><span>Média de gasto mensal</span><b>${fmt(avgExp)}</b></div><div><span>Taxa de poupança média</span><b>${avgRate.toFixed(0)}%</b></div><div><span>Comprometido em 12 meses</span><b>${fmt(total12)}</b></div></div>`
-    + `<div class="cd" style="margin-bottom:12px"><h3>Despesas por categoria ao longo do tempo</h3><p>Valores em R$ mil. 5 principais e as demais agrupadas. Clique na legenda para ocultar uma categoria. Só aparecem os meses com lançamentos.</p><div class="lg" id="an_lg6"></div><div class="cv" style="height:250px"><canvas id="an_c6"></canvas></div></div>`
-    + `<div class="an-grid">${chCard('Taxa de poupança', 'Percentual da receita que sobra. A linha tracejada é a média', 'an_c7', 230)}${chCard('Compromissos futuros', 'Valores em R$ mil, próximos 12 meses. Clique na legenda para filtrar. Despesas fixas são projeção.', 'an_c8', 230, '<div class="lg" id="an_lg8"></div>')}</div>`;
+    + `<div class="cd" style="margin-bottom:12px"><h3>Despesas por categoria ao longo do tempo</h3><p>Valores em R$ mil. 5 principais categorias e as demais agrupadas. Quanto mais forte a cor, maior o gasto daquela categoria no mês. Só aparecem os meses com lançamentos.</p>${chHeatmap(cats, ms, T)}</div>`
+    + `<div class="an-grid">${chCard('Taxa de poupança', 'Percentual da receita que sobra no mês. Verde = sobrou, laranja = faltou. A linha tracejada é a média', 'an_c7', 230)}${chCard('Compromissos futuros', 'Valores em R$ mil, próximos 12 meses. Clique na legenda para filtrar. Despesas fixas são projeção.', 'an_c8', 230, '<div class="lg" id="an_lg8"></div>')}</div>`;
   const stackOpts = { ...base, plugins: { legend: { display: false }, tooltip: { ...chTip(T), itemSort: (a, b) => b.datasetIndex - a.datasetIndex, callbacks: { label: c => c.dataset.label + ': ' + chR(c.parsed.y), footer: it => 'Total: ' + chR(it.reduce((s, i) => s + i.parsed.y, 0)) } } }, scales: { x: { stacked: true, ...chX }, y: { stacked: true, ...chY(T) } } };
   const dsStyle = { borderColor: T.surf, borderWidth: 1, borderSkipped: false, maxBarThickness: 44, borderRadius: 3 };
-  const c6 = chMk('an_c6', { type: 'bar', data: { labels: ms.map(x => x.label), datasets: cats.map(c => ({ ...c, ...dsStyle })) }, options: stackOpts });
-  if (c6) chLegend(c6, 'an_lg6');
-  chMk('an_c7', { type: 'line', data: { labels: ms.map(x => x.label), datasets: [
-    { data: rate, tension: .3, borderWidth: 2.5, pointRadius: 4, pointHoverRadius: 7, spanGaps: false, pointBackgroundColor: rate.map(v => v !== null && v < 0 ? T.OR : T.GN), borderColor: T.GN, segment: { borderColor: c => (c.p1.parsed.y < 0 ? T.OR : T.GN) } },
-    { data: ms.map(() => Math.round(avgRate * 10) / 10), borderColor: T.tx, borderWidth: 1.2, borderDash: [6, 4], pointRadius: 0, pointHoverRadius: 0 }] },
-    options: { ...base, plugins: { legend: { display: false }, tooltip: { ...chTip(T), filter: i => i.datasetIndex === 0, callbacks: { label: c => c.parsed.y.toLocaleString('pt-BR') + '% da receita' } } }, scales: { x: chX, y: chY(T, v => v + '%') } } });
+  const avgR = Math.round(avgRate * 10) / 10;
+  const rateLbl = { id: 'rateLbl', afterDatasetsDraw(ch) { const c = ch.ctx; c.save(); c.fillStyle = T.tx; c.font = '500 10px sans-serif'; c.textAlign = 'center'; ch.getDatasetMeta(0).data.forEach((b, i) => { const v = rate[i]; if (v === null) return; c.fillText(Math.round(v) + '%', b.x, v >= 0 ? b.y - 5 : b.y + 13); }); c.restore(); } };
+  chMk('an_c7', { type: 'bar', data: { labels: ms.map(x => x.label), datasets: [
+    { type: 'bar', data: rate, borderRadius: 5, borderSkipped: false, maxBarThickness: 28, backgroundColor: rate.map(v => (v !== null && v < 0 ? T.OR : T.GN)) },
+    { type: 'line', data: ms.map(() => avgR), borderColor: T.tx, borderWidth: 1.2, borderDash: [6, 4], pointRadius: 0, pointHoverRadius: 0 }] }, plugins: [rateLbl],
+    options: { ...base, layout: { padding: { top: 12, bottom: 6 } }, plugins: { legend: { display: false }, tooltip: { ...chTip(T), filter: i => i.datasetIndex === 0, callbacks: { label: c => c.parsed.y.toLocaleString('pt-BR') + '% da receita', afterLabel: () => 'Média: ' + avgR.toLocaleString('pt-BR') + '%' } } }, scales: { x: chX, y: chY(T, v => v + '%') } } });
   const c8 = chMk('an_c8', { type: 'bar', data: { labels: fm.map(x => x.label), datasets: s8.map(c => ({ ...c, ...dsStyle, maxBarThickness: 22 })) }, options: stackOpts });
   if (c8) chLegend(c8, 'an_lg8');
 }
