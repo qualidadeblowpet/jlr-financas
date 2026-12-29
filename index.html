@@ -894,6 +894,7 @@
           </div>
         </div>
         <div class="dash-tab-content" id="tab-installments">
+          <div id="parcCharts"></div>
           <div class="section"><div class="section-header"><span class="section-title">Parcelamentos Ativos</span><span id="installmentsTotal" style="font-size:14px;font-weight:500;color:var(--red)"></span></div><div class="section-body"><div class="table-wrapper"><table><thead><tr><th>Descrição</th><th>Parcela</th><th>Valor</th><th>Vencimento</th><th>Status</th></tr></thead><tbody id="installmentsTable"></tbody></table><div class="empty-state" id="installmentsEmpty" style="display:none"><p>Nenhum parcelamento ativo</p></div></div></div></div>
         </div>
         <div class="dash-tab-content" id="tab-subscriptions">
@@ -2151,6 +2152,111 @@ function renderAnalysis() {
   host.innerHTML = html;
 }
 
+// ==========================================
+// PARCELAMENTOS — gráficos
+// ==========================================
+function parcMonthKey(t) { return (t.credit_card_id && t.invoice_month) ? t.invoice_month : (t.due_date || '').slice(0, 7); }
+function parcIncome(y, m) {
+  const ym = y + '-' + String(m + 1).padStart(2, '0');
+  let tot = anSum(getMonthTransactions(y, m).filter(t => t.type === 'income'));
+  const groups = {};
+  S.transactions.filter(t => t.recurrence_group_id && t.type === 'income').forEach(t => { (groups[t.recurrence_group_id] = groups[t.recurrence_group_id] || []).push(t); });
+  Object.entries(groups).forEach(([gid, arr]) => {
+    if (!arr.some(t => t.recurrence === 'fixed')) return;
+    if (arr.some(t => (t.due_date || '').startsWith(ym))) return;
+    const first = arr.map(t => t.due_date.slice(0, 7)).sort()[0];
+    if (ym < first) return;
+    const mk = serieMarks(gid);
+    if (mk.skip.has(ym) || (mk.end && ym >= mk.end)) return;
+    tot += parseFloat(arr.slice().sort((a, b) => b.due_date.localeCompare(a.due_date))[0].amount) || 0;
+  });
+  return tot;
+}
+function renderParcelamentosCharts() {
+  const host = document.getElementById('parcCharts'); if (!host) return;
+  const cc = getChartColors();
+  const start = new Date(S.currentDate.getFullYear(), S.currentDate.getMonth(), 1);
+  const startKey = start.getFullYear() + '-' + String(start.getMonth() + 1).padStart(2, '0');
+  const inst = S.transactions.filter(t => t.type === 'expense' && t.recurrence === 'installment' && t.due_date && parcMonthKey(t) >= startKey);
+  if (!inst.length) { host.innerHTML = ''; return; }
+  const groups = {};
+  inst.forEach(t => { const k = t.recurrence_group_id || t.id; (groups[k] = groups[k] || []).push(t); });
+  const list = Object.values(groups).map(arr => {
+    arr.sort((a, b) => parcMonthKey(a).localeCompare(parcMonthKey(b)));
+    const last = arr[arr.length - 1];
+    const name = String(arr[0].description || '').replace(/\s*[-–(]*\s*parcela\s+\d+\s*(?:\/|de)\s*\d+\s*\)?/i, '').replace(/\s*-?\s*\d+\s*\/\s*\d+\s*$/, '').trim() || 'Sem descrição';
+    return { name: name + (last.installment_total ? ' (' + last.installment_total + 'x)' : ''), total: anSum(arr), end: parcMonthKey(last), lastAmt: parseFloat(last.amount) || 0, n: arr.length };
+  });
+  const grand = list.reduce((s, g) => s + g.total, 0);
+  const months13 = anMonths(0, 13);
+  const keyOf = x => x.y + '-' + String(x.m + 1).padStart(2, '0');
+  const perMonth = months13.map(x => anSum(inst.filter(t => parcMonthKey(t) === keyOf(x))));
+  const lastEnd = list.reduce((a, g) => g.end > a ? g.end : a, startKey);
+  const lastLbl = MONTHS[parseInt(lastEnd.slice(5, 7)) - 1].slice(0, 3) + '/' + lastEnd.slice(0, 4);
+  const W = 620, H = 230, pl = 46, pr = 10, pt = 16, pb = 28, cw = W - pl - pr, ch = H - pt - pb;
+  const axis = (max, fmtv, g0) => { let g = ''; for (let k = 0; k <= 4; k++) { const v = max * k / 4, y = pt + ch - (v / max) * ch; g += `<line x1="${pl}" x2="${W - pr}" y1="${y}" y2="${y}" stroke="${cc.grid}"/><text x="${pl - 6}" y="${y + 4}" text-anchor="end" font-size="10" fill="${cc.text}">${fmtv(v)}</text>`; } return g; };
+  const bars = (labels, vals, color, tip, topLabels) => {
+    const max = Math.max(1, ...vals) * 1.15, step = cw / labels.length, bw = Math.min(30, step * 0.62);
+    let g = axis(max, anKmil);
+    labels.forEach((lb, i) => {
+      const x = pl + step * i + (step - bw) / 2, h = (vals[i] / max) * ch, y = pt + ch - h;
+      if (vals[i] > 0) g += `<rect x="${x}" y="${y}" width="${bw}" height="${h}" fill="${color}" rx="3"><title>${escHtml(tip(i))}</title></rect>`;
+      if (topLabels && topLabels[i]) g += `<text x="${x + bw / 2}" y="${y - 4}" text-anchor="middle" font-size="10" fill="${cc.text}">${topLabels[i]}</text>`;
+      g += `<text x="${x + bw / 2}" y="${H - 9}" text-anchor="middle" font-size="10" fill="${cc.text}">${lb}</text>`;
+    });
+    return g;
+  };
+  const lbl13 = months13.map((x, i) => x.label + (i === 0 || x.m === 0 ? '/' + String(x.y).slice(2) : ''));
+  const svgA = anSvgWrap(W, H, bars(lbl13, perMonth, '#0A84FF', i => lbl13[i] + ': ' + fmt(perMonth[i])), 'Total de parcelas por mês, a partir do mês exibido');
+  // B) mais pesados
+  const sorted = list.slice().sort((a, b) => b.total - a.total);
+  const topB = sorted.slice(0, 8), outros = sorted.slice(8).reduce((s, g) => s + g.total, 0);
+  const rowsB = topB.map(g => ({ name: g.name, v: g.total, c: '#0A84FF' })).concat(outros > 0 ? [{ name: 'Outros ' + (sorted.length - 8) + ' itens', v: outros, c: '#8E8E93' }] : []);
+  if (rowsB.length && sorted[0].total / grand > 0.3) rowsB[0].c = '#FF9F0A';
+  const bmax = Math.max(1, ...rowsB.map(r => r.v)), rh = 30;
+  let gB = '';
+  rowsB.forEach((r, i) => {
+    const y = i * rh + 4, bw = (r.v / bmax) * 250;
+    gB += `<text x="0" y="${y + 17}" font-size="11" fill="${cc.text}">${escHtml(r.name.length > 26 ? r.name.slice(0, 25) + '…' : r.name)}</text><rect x="190" y="${y + 4}" width="${bw}" height="16" rx="3" fill="${r.c}"><title>${escHtml(r.name)}: ${fmt(r.v)} (${Math.round(r.v / grand * 100)}%)</title></rect><text x="${190 + bw + 6}" y="${y + 17}" font-size="11" fill="${cc.text}">${fmt(r.v).replace('R$ ', '')} · ${Math.round(r.v / grand * 100)}%</text>`;
+  });
+  const svgB = anSvgWrap(560, rowsB.length * rh + 8, gB, 'Quanto falta pagar em cada parcelamento');
+  // C) términos por mês
+  const endsBy = {}; list.forEach(g => { const e = endsBy[g.end] = endsBy[g.end] || { n: 0, v: 0 }; e.n++; e.v += g.lastAmt; });
+  const endKeys = months13.map(keyOf);
+  const cv = endKeys.map(k => (endsBy[k] ? endsBy[k].v : 0)), cn = endKeys.map(k => (endsBy[k] ? endsBy[k].n : 0));
+  const later = list.filter(g => g.end > endKeys[12]);
+  const svgC = anSvgWrap(W, H, bars(lbl13, cv, '#30D158', i => lbl13[i] + ': ' + cn[i] + ' parcelamento(s) terminam, liberando ' + fmt(cv[i]) + '/mês', cn.map(n => n ? n + 'x' : '')), 'Parcela mensal liberada por mês de término');
+  const laterNote = later.length ? `<div class="an-note">Depois de ${lbl13[12]}: ${later.length} parcelamento(s), liberando ${fmt(anSum(later.map(g => g.lastAmt), v => v))}/mês até ${lastLbl}.</div>` : '';
+  // D) peso na renda
+  const pct = months13.map((x, i) => { const inc = parcIncome(x.y, x.m); return inc > 0 ? perMonth[i] / inc * 100 : null; });
+  const valid = pct.filter(v => v !== null);
+  let svgD = '';
+  if (valid.length) {
+    const dmax = Math.max(35, ...valid) * 1.1, step = cw / 12;
+    const DX = i => pl + i * step, DY = v => pt + ch - (v / dmax) * ch;
+    let g = '';
+    for (let k = 0; k <= 4; k++) { const v = dmax * k / 4; g += `<line x1="${pl}" x2="${W - pr}" y1="${DY(v)}" y2="${DY(v)}" stroke="${cc.grid}"/><text x="${pl - 6}" y="${DY(v) + 4}" text-anchor="end" font-size="10" fill="${cc.text}">${Math.round(v)}%</text>`; }
+    g += `<line x1="${pl}" x2="${W - pr}" y1="${DY(30)}" y2="${DY(30)}" stroke="${cc.text}" stroke-width="1.2" stroke-dasharray="6 4"/><text x="${W - pr}" y="${DY(30) - 4}" text-anchor="end" font-size="10" fill="${cc.text}">referência 30%</text>`;
+    let p = '', on = false; pct.forEach((v, i) => { if (v === null) { on = false; return; } p += (on ? 'L' : 'M') + DX(i).toFixed(1) + ' ' + DY(v).toFixed(1) + ' '; on = true; });
+    g += `<path d="${p}" fill="none" stroke="#FF9F0A" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`;
+    pct.forEach((v, i) => { if (v !== null) g += `<circle cx="${DX(i)}" cy="${DY(v)}" r="3.5" fill="#FF9F0A"><title>${lbl13[i]}: ${v.toFixed(1).replace('.', ',')}% da renda</title></circle>`; g += `<text x="${DX(i)}" y="${H - 9}" text-anchor="middle" font-size="10" fill="${cc.text}">${lbl13[i]}</text>`; });
+    svgD = anSvgWrap(W, H, g, 'Percentual da renda comprometido com parcelas');
+  }
+  host.innerHTML = `
+    <div class="an-kpis">
+      <div><span>Total ainda a pagar</span><b>${fmt(grand)}</b></div>
+      <div><span>Parcelamentos ativos</span><b>${list.length}</b></div>
+      <div><span>Parcelas do mês</span><b>${fmt(perMonth[0])}</b></div>
+      <div><span>Quita tudo em</span><b>${lastLbl}</b></div>
+    </div>
+    <div class="section"><div class="section-header"><span class="section-title">Total de parcelas por mês</span></div><div class="section-body">${svgA}</div></div>
+    <div class="an-grid">
+      <div class="section"><div class="section-header"><span class="section-title">Quem pesa mais no que falta pagar</span></div><div class="section-body">${svgB}</div></div>
+      <div class="section"><div class="section-header"><span class="section-title">O que termina em cada mês</span></div><div class="section-body">${svgC}<div class="an-note">Parcela mensal que sai do orçamento; o número acima é a quantidade de parcelamentos que terminam.</div>${laterNote}</div></div>
+    </div>
+    ${svgD ? `<div class="section"><div class="section-header"><span class="section-title">Peso das parcelas sobre a renda</span></div><div class="section-body">${svgD}<div class="an-note">Receita do mês, incluindo a projeção das receitas fixas dos meses que ainda não foram abertos.</div></div></div>` : ''}`;
+}
+
 function renderDashboardTab(tab) {
   const trans = getCurrentMonthTransactions();
   switch(tab) {
@@ -2162,6 +2268,7 @@ function renderDashboardTab(tab) {
 }
 
 function renderInstallmentsTab(trans) {
+  try { renderParcelamentosCharts(); } catch (e) { console.error('Gráficos de parcelamento:', e); }
   const inst = trans.filter(t => t.recurrence === 'installment').sort((a,b) => a.due_date.localeCompare(b.due_date));
   const tbody = document.getElementById('installmentsTable');
   const empty = document.getElementById('installmentsEmpty');
