@@ -688,6 +688,17 @@
       .sidebar{top:24px}
       .dash-tabs{border-radius:14px}
     }
+
+    .an-toggle{display:inline-flex;gap:4px;background:var(--bg-hover,rgba(128,128,128,.12));padding:3px;border-radius:10px}
+    .an-toggle button{border:0;background:transparent;color:var(--text-secondary,inherit);font:inherit;font-size:13px;padding:5px 12px;border-radius:8px;cursor:pointer}
+    .an-toggle button.active{background:var(--surface,#fff);color:var(--text,inherit);font-weight:500;box-shadow:0 0 0 1px var(--border)}
+    .an-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:14px}
+    .an-kpis>div{border:1px solid var(--border);border-radius:10px;padding:10px 12px}
+    .an-kpis span{display:block;font-size:12px;color:var(--text-secondary,inherit);opacity:.85}
+    .an-kpis b{font-size:20px;font-weight:500}
+    .an-title{font-size:13px;font-weight:500;margin:14px 0 6px}
+    .an-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+    .an-note{font-size:11px;opacity:.65;margin-top:4px}
   </style>
 </head>
 <body>
@@ -862,6 +873,12 @@
                 <div class="chart-svg-container" id="barCashFlow"></div>
               </div>
             </div>
+          </div>
+          <div class="section" id="analysisSection">
+            <div class="section-header"><span class="section-title">Análise</span>
+              <div class="an-toggle"><button type="button" data-mode="short" onclick="setAnalysisMode('short')">Curto prazo</button><button type="button" data-mode="long" onclick="setAnalysisMode('long')">Longo prazo</button></div>
+            </div>
+            <div class="section-body" id="analysisBody"></div>
           </div>
           <div class="section">
             <div class="section-header"><span class="section-title">Últimas Transações</span><button class="btn btn-ghost btn-sm" onclick="navigateTo('transactions')">Ver todas</button></div>
@@ -2005,6 +2022,7 @@ function renderDashboard() {
 
   renderBarChart();
   renderCashFlowChart();
+  try { renderAnalysis(); } catch (e) { console.error('Análise:', e); }
 
   const sorted = [...trans].sort((a,b) => b.due_date.localeCompare(a.due_date)).slice(0, 8);
   const tbody = document.getElementById('dashRecentTransactions');
@@ -2020,6 +2038,117 @@ function renderDashboard() {
 
   applyMobileTableLabels();
   renderDashboardTab(S.dashTab);
+}
+
+
+// ==========================================
+// ANÁLISE (curto e longo prazo)
+// ==========================================
+S.anMode = S.anMode || 'short';
+function setAnalysisMode(m) { S.anMode = m; renderAnalysis(); }
+function anSvgWrap(w, h, inner, label) { return `<svg viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${escHtml(label)}" style="width:100%;height:auto;display:block">${inner}</svg>`; }
+function anLegend(items) { return '<div class="chart-legend" style="margin:0 0 8px;justify-content:flex-start;gap:14px">' + items.map(i => `<div class="chart-legend-item"><div class="chart-legend-dot" style="background:${i.color}"></div>${escHtml(i.name)}</div>`).join('') + '</div>'; }
+function anKmil(v) { return v >= 1000 ? (Math.round(v / 100) / 10).toLocaleString('pt-BR') + ' mil' : String(Math.round(v)); }
+function anMonths(startOffset, count) {
+  const out = [];
+  for (let i = 0; i < count; i++) { const d = new Date(S.currentDate.getFullYear(), S.currentDate.getMonth() + startOffset + i, 1); out.push({ y: d.getFullYear(), m: d.getMonth(), label: MONTHS[d.getMonth()].slice(0, 3) }); }
+  return out;
+}
+const anSum = (arr, f) => arr.reduce((s, t) => s + (f ? f(t) : parseFloat(t.amount) || 0), 0);
+
+function anStacked(labels, series, cc) {
+  const W = 620, H = 240, pl = 46, pr = 10, pt = 14, pb = 28, cw = W - pl - pr, ch = H - pt - pb;
+  const totals = labels.map((_, i) => series.reduce((s, x) => s + x.values[i], 0));
+  const max = Math.max(1, ...totals) * 1.08;
+  const step = cw / labels.length, bw = Math.min(30, step * 0.62);
+  let g = '';
+  for (let k = 0; k <= 4; k++) { const v = max * k / 4, y = pt + ch - (v / max) * ch; g += `<line x1="${pl}" x2="${W - pr}" y1="${y}" y2="${y}" stroke="${cc.grid}"/><text x="${pl - 6}" y="${y + 4}" text-anchor="end" font-size="10" fill="${cc.text}">${anKmil(v)}</text>`; }
+  labels.forEach((lb, i) => {
+    const x = pl + step * i + (step - bw) / 2; let acc = 0;
+    series.forEach(s => {
+      const v = s.values[i]; if (v <= 0) return;
+      const h = (v / max) * ch, y = pt + ch - ((acc + v) / max) * ch; acc += v;
+      g += `<rect x="${x}" y="${y}" width="${bw}" height="${Math.max(h - 1, 0.5)}" fill="${s.color}" rx="2"><title>${escHtml(s.name)} — ${lb}: ${fmt(v)}</title></rect>`;
+    });
+    g += `<text x="${x + bw / 2}" y="${H - 9}" text-anchor="middle" font-size="10" fill="${cc.text}">${lb}</text>`;
+  });
+  return g;
+}
+
+function renderAnalysis() {
+  const host = document.getElementById('analysisBody'); if (!host) return;
+  const cc = getChartColors(), mode = S.anMode;
+  document.querySelectorAll('#analysisSection .an-toggle button').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
+  let html = '';
+  if (mode === 'short') {
+    // gasto acumulado no mês × mês anterior
+    const y = S.currentDate.getFullYear(), m = S.currentDate.getMonth();
+    const pm = new Date(y, m - 1, 1);
+    const dim = new Date(y, m + 1, 0).getDate();
+    const cum = (yy, mm) => {
+      const arr = new Array(32).fill(0);
+      getMonthTransactions(yy, mm).filter(t => t.type === 'expense').forEach(t => { const d = parseInt(t.due_date.slice(8, 10)) || 1; arr[Math.min(d, 31)] += parseFloat(t.amount) || 0; });
+      let a = 0; return arr.map(v => (a += v));
+    };
+    const cur = cum(y, m), prev = cum(pm.getFullYear(), pm.getMonth());
+    const W = 620, H = 240, pl = 46, pr = 14, pt = 14, pb = 28, cw = W - pl - pr, ch = H - pt - pb;
+    const max = Math.max(1, cur[31], prev[31]) * 1.08;
+    const X = d => pl + ((d - 1) / 30) * cw, Y = v => pt + ch - (v / max) * ch;
+    let g = '';
+    for (let k = 0; k <= 4; k++) { const v = max * k / 4; g += `<line x1="${pl}" x2="${W - pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="${cc.grid}"/><text x="${pl - 6}" y="${Y(v) + 4}" text-anchor="end" font-size="10" fill="${cc.text}">${anKmil(v)}</text>`; }
+    [1, 5, 10, 15, 20, 25, 30].forEach(d => { g += `<text x="${X(d)}" y="${H - 9}" text-anchor="middle" font-size="10" fill="${cc.text}">${d}</text>`; });
+    const line = (arr, last, color, dash, w) => { let p = ''; for (let d = 1; d <= last; d++) p += (d === 1 ? 'M' : 'L') + X(d).toFixed(1) + ' ' + Y(arr[d]).toFixed(1) + ' '; return `<path d="${p}" fill="none" stroke="${color}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"${dash ? ' stroke-dasharray="' + dash + '"' : ''}/>`; };
+    g += line(prev, new Date(pm.getFullYear(), pm.getMonth() + 1, 0).getDate(), '#8E8E93', '3 4', 2);
+    g += line(cur, dim, '#0A84FF', '', 2.5);
+    g += `<circle cx="${X(dim)}" cy="${Y(cur[dim])}" r="4" fill="#0A84FF"/>`;
+    html = `<div class="an-kpis"><div><span>Despesas do mês</span><b>${fmt(cur[dim])}</b></div><div><span>Mês anterior</span><b>${fmt(prev[31])}</b></div></div>`
+      + `<div class="an-title">Gasto acumulado no mês</div>` + anLegend([{ name: 'Este mês', color: '#0A84FF' }, { name: 'Mês anterior', color: '#8E8E93' }])
+      + anSvgWrap(W, H, g, `Gasto acumulado: este mês ${fmt(cur[dim])}, mês anterior ${fmt(prev[31])}`);
+  } else {
+    const ms = anMonths(-11, 12);
+    const byMonth = ms.map(x => getMonthTransactions(x.y, x.m));
+    // 6) despesas por categoria: 5 principais + Outros
+    const tot = {};
+    byMonth.forEach(arr => arr.filter(t => t.type === 'expense').forEach(t => { const k = t.category_id || 'x'; tot[k] = (tot[k] || 0) + (parseFloat(t.amount) || 0); }));
+    const top = Object.entries(tot).sort((a, b) => b[1] - a[1]).slice(0, 5).map(e => e[0]);
+    const series = top.map(id => ({ name: getCatInfo(id === 'x' ? null : id).name, color: getCatInfo(id === 'x' ? null : id).color || '#8E8E93', values: byMonth.map(arr => anSum(arr.filter(t => t.type === 'expense' && (t.category_id || 'x') === id))) }));
+    series.push({ name: 'Outras categorias', color: '#8E8E93', values: byMonth.map(arr => anSum(arr.filter(t => t.type === 'expense' && !top.includes(t.category_id || 'x')))) });
+    const sumAll = series.map(s => s.values.reduce((a, b) => a + b, 0));
+    const avgExp = Math.round(anSum(byMonth.map(arr => anSum(arr.filter(t => t.type === 'expense'))), v => v) / 12);
+    // 7) taxa de poupança
+    const rate = byMonth.map(arr => { const inc = anSum(arr.filter(t => t.type === 'income')), exp = anSum(arr.filter(t => t.type === 'expense')); return inc > 0 ? (inc - exp) / inc * 100 : null; });
+    const valid = rate.filter(v => v !== null), avgRate = valid.length ? valid.reduce((a, b) => a + b, 0) / valid.length : 0;
+    const W2 = 300, H2 = 200, pl = 34, pr = 10, pt = 14, pb = 26, cw = W2 - pl - pr, ch = H2 - pt - pb;
+    const rmin = Math.min(0, ...valid), rmax = Math.max(10, ...valid) * 1.1, rr = (rmax - rmin) || 1;
+    const RX = i => pl + (i / 11) * cw, RY = v => pt + ch - ((v - rmin) / rr) * ch;
+    let g7 = '';
+    [rmin, (rmin + rmax) / 2, rmax].forEach(v => { g7 += `<line x1="${pl}" x2="${W2 - pr}" y1="${RY(v)}" y2="${RY(v)}" stroke="${cc.grid}"/><text x="${pl - 5}" y="${RY(v) + 4}" text-anchor="end" font-size="10" fill="${cc.text}">${Math.round(v)}%</text>`; });
+    g7 += `<line x1="${pl}" x2="${W2 - pr}" y1="${RY(avgRate)}" y2="${RY(avgRate)}" stroke="${cc.text}" stroke-width="1.2" stroke-dasharray="6 4"/>`;
+    let pth = '', started = false;
+    rate.forEach((v, i) => { if (v === null) { started = false; return; } pth += (started ? 'L' : 'M') + RX(i).toFixed(1) + ' ' + RY(v).toFixed(1) + ' '; started = true; });
+    g7 += `<path d="${pth}" fill="none" stroke="#30D158" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`;
+    rate.forEach((v, i) => { if (v !== null) g7 += `<circle cx="${RX(i)}" cy="${RY(v)}" r="3.5" fill="#30D158"><title>${ms[i].label}: ${v.toFixed(1).replace('.', ',')}%</title></circle>`; });
+    ms.forEach((x, i) => { if (i % 2 === 0 || i === 11) g7 += `<text x="${RX(i)}" y="${H2 - 8}" text-anchor="middle" font-size="10" fill="${cc.text}">${x.label}</text>`; });
+    // 8) compromissos futuros (12 meses a partir do mês exibido)
+    const fm = anMonths(0, 12);
+    const loanRe = /empr[eé]stimo|financiamento|cons[oó]rcio/i;
+    const isLoan = t => loanRe.test(getCatInfo(t.category_id).name + ' ' + (t.description || ''));
+    const groups = {};
+    S.transactions.filter(t => t.recurrence_group_id && t.type === 'expense').forEach(t => { (groups[t.recurrence_group_id] = groups[t.recurrence_group_id] || []).push(t); });
+    const fixedGroups = Object.entries(groups).filter(([, arr]) => arr.some(t => t.recurrence === 'fixed')).map(([gid, arr]) => ({ gid, last: arr.slice().sort((a, b) => b.due_date.localeCompare(a.due_date))[0], marks: serieMarks(gid) }));
+    const fixed = fm.map(x => { const ym = x.y + '-' + String(x.m + 1).padStart(2, '0'); return anSum(fixedGroups.filter(g => !g.marks.skip.has(ym) && !(g.marks.end && ym >= g.marks.end)), g => parseFloat(g.last.amount) || 0); });
+    const inst = fm.map(x => getMonthTransactions(x.y, x.m).filter(t => t.type === 'expense' && t.recurrence === 'installment'));
+    const parc = inst.map(arr => anSum(arr.filter(t => !isLoan(t))));
+    const loan = inst.map(arr => anSum(arr.filter(isLoan)));
+    const s8 = [{ name: 'Parcelas', color: '#0A84FF', values: parc }, { name: 'Despesas fixas', color: '#FF9F0A', values: fixed }, { name: 'Empréstimos e consórcio', color: '#BF5AF2', values: loan }];
+    const total12 = anSum(s8.flatMap(s => s.values), v => v);
+    html = `<div class="an-kpis"><div><span>Média de gasto mensal (12 meses)</span><b>${fmt(avgExp)}</b></div><div><span>Taxa de poupança média</span><b>${avgRate.toFixed(0)}%</b></div><div><span>Comprometido nos próximos 12 meses</span><b>${fmt(total12)}</b></div></div>`
+      + `<div class="an-title">Despesas por categoria ao longo do tempo</div>` + anLegend(series.map(s => ({ name: s.name, color: s.color })))
+      + anSvgWrap(620, 240, anStacked(ms.map(x => x.label), series, cc), 'Despesas por categoria nos últimos 12 meses, 5 principais e demais agrupadas')
+      + `<div class="an-grid"><div><div class="an-title">Taxa de poupança (% da receita)</div>${anSvgWrap(W2, H2, g7, 'Taxa de poupança mensal, média de ' + avgRate.toFixed(0) + '%')}</div>`
+      + `<div><div class="an-title">Compromissos futuros (próximos 12 meses)</div>${anLegend(s8.map(s => ({ name: s.name, color: s.color })))}${anSvgWrap(620, 240, anStacked(fm.map(x => x.label), s8, cc), 'Compromissos futuros mês a mês, em parcelas, despesas fixas e empréstimos')}<div class="an-note">Despesas fixas são uma projeção do último valor de cada uma.</div></div></div>`;
+  }
+  host.innerHTML = html;
 }
 
 function renderDashboardTab(tab) {
