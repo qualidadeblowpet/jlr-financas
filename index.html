@@ -691,31 +691,31 @@
     }
 
     .an-toggle{display:inline-flex;gap:4px;background:var(--bg-hover,rgba(128,128,128,.12));padding:3px;border-radius:10px}
-    .an-toggle button{border:0;background:transparent;color:var(--text-secondary,inherit);font:inherit;font-size:13px;padding:5px 12px;border-radius:8px;cursor:pointer}
+    .an-toggle button{border:0;background:transparent;color:var(--text-secondary,inherit);font:inherit;font-size:14px;padding:5px 12px;border-radius:8px;cursor:pointer}
     .an-toggle button.active{background:var(--surface,#fff);color:var(--text,inherit);font-weight:500;box-shadow:0 0 0 1px var(--border)}
     .an-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:14px}
     .an-kpis>div{border:1px solid var(--border);border-radius:10px;padding:10px 12px}
-    .an-kpis span{display:block;font-size:12px;color:var(--text-secondary,inherit);opacity:.85}
+    .an-kpis span{display:block;font-size:14px;color:var(--text-secondary,inherit);opacity:.85}
     .an-kpis b{font-size:20px;font-weight:500}
     .an-title{font-size:13px;font-weight:500;margin:14px 0 6px}
     .an-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
-    .an-note{font-size:11px;opacity:.65;margin-top:4px}
+    .an-note{font-size:14px;opacity:.65;margin-top:4px}
 
     .cd{border:1px solid var(--border);border-radius:14px;padding:14px 16px;background:var(--surface);min-width:0}
-    .cd h3{font-size:13px;font-weight:500;margin:0 0 2px}
-    .cd p{font-size:12px;color:var(--text-secondary);margin:0 0 8px;line-height:1.4}
+    .cd h3{font-size:14px;font-weight:500;margin:0 0 2px}
+    .cd p{font-size:14px;color:var(--text-secondary);margin:0 0 8px;line-height:1.4}
     .cv{position:relative}
     .lg{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
-    .lg button{display:flex;align-items:center;gap:6px;font:inherit;font-size:12px;padding:3px 9px;border-radius:99px;border:1px solid var(--border-light);background:transparent;color:var(--text);cursor:pointer}
+    .lg button{display:flex;align-items:center;gap:6px;font:inherit;font-size:14px;padding:3px 9px;border-radius:99px;border:1px solid var(--border-light);background:transparent;color:var(--text);cursor:pointer}
     .lg button.off{opacity:.4;text-decoration:line-through}
     .lg i{width:9px;height:9px;border-radius:2px;display:inline-block}
     .an-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}
 
     .hm-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
-    .hm{width:100%;border-collapse:separate;border-spacing:3px;font-size:12px;min-width:520px}
+    .hm{width:100%;border-collapse:separate;border-spacing:3px;font-size:14px;min-width:620px}
     .hm th,.hm td{padding:7px 6px;text-align:center;border-radius:6px;font-variant-numeric:tabular-nums;white-space:nowrap}
-    .hm thead th{font-weight:500;color:var(--text-secondary);font-size:11px}
-    .hm .hm-name{text-align:left;font-weight:500;position:sticky;left:0;background:var(--surface);padding-left:2px;min-width:110px}
+    .hm thead th{font-weight:500;color:var(--text-secondary);font-size:14px}
+    .hm .hm-name{text-align:left;font-weight:500;font-size:14px;text-transform:none;letter-spacing:0;position:sticky;left:0;background:var(--surface);padding-left:2px;min-width:110px}
     .hm .hm-name i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:7px}
     .hm td{background:var(--overlay);cursor:default}
     .hm .hm-avg{color:var(--text-secondary);background:transparent}
@@ -879,19 +879,22 @@
         <div class="dash-tab-content active" id="tab-overview">
           <div class="dash-overview-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px;align-items:stretch">
             <div class="section">
-              <div class="section-header"><span class="section-title">Receitas vs Despesas</span></div>
-              <div class="section-body" style="flex:1;display:flex;flex-direction:column;justify-content:center">
-                <div class="chart-svg-container" id="barChartContainer"></div>
-                <div class="chart-legend">
-                  <div class="chart-legend-item"><div class="chart-legend-dot" style="background:var(--green)"></div>Receitas</div>
-                  <div class="chart-legend-item"><div class="chart-legend-dot" style="background:var(--red)"></div>Despesas</div>
+              <div class="section-header"><span class="section-title">Receitas vs Despesas</span>
+                <div class="an-toggle" id="rvSeg"><button type="button" data-n="3" onclick="setRvN(3)">3 meses</button><button type="button" data-n="6" onclick="setRvN(6)">6 meses</button><button type="button" data-n="12" onclick="setRvN(12)">12 meses</button></div>
+              </div>
+              <div class="section-body" style="flex:1;min-width:0">
+                <div class="chart-legend" style="margin:0 0 8px;justify-content:flex-start">
+                  <div class="chart-legend-item"><div class="chart-legend-dot" style="background:var(--red)"></div>Despesas (descem do topo)</div>
+                  <div class="chart-legend-item"><div class="chart-legend-dot" style="background:var(--green)"></div>Receitas (sobem da base)</div>
                 </div>
+                <div class="an-note" style="margin:0 0 6px">As colunas se encontram na altura do saldo do mês. Acima do zero sobrou, abaixo faltou. Meses futuros incluem a projeção das receitas e despesas fixas.</div>
+                <div id="rvBody"></div>
               </div>
             </div>
             <div class="section">
               <div class="section-header"><span class="section-title">Fluxo de Caixa</span></div>
-              <div class="section-body" style="flex:1;display:flex;flex-direction:column;justify-content:center">
-                <div class="chart-svg-container" id="barCashFlow"></div>
+              <div class="section-body" style="flex:1;min-width:0">
+                <div id="barCashFlow"></div>
               </div>
             </div>
           </div>
@@ -2087,13 +2090,13 @@ function chTheme() {
 const chR = v => 'R$ ' + Math.round(v).toLocaleString('pt-BR');
 const chK = v => (v / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
 function chBase(T) {
-  Chart.defaults.color = T.tx; Chart.defaults.font.size = 11; Chart.defaults.font.family = getComputedStyle(document.body).fontFamily; Chart.defaults.animation.duration = 500;
+  Chart.defaults.color = T.tx; Chart.defaults.font.size = 14; Chart.defaults.font.family = getComputedStyle(document.body).fontFamily; Chart.defaults.animation.duration = 500;
   return { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false } };
 }
 const chTip = T => ({ backgroundColor: T.tipBg, titleColor: '#fff', bodyColor: '#fff', footerColor: '#fff', padding: 10, cornerRadius: 8, boxPadding: 4 });
 const chY = (T, fmt) => ({ grid: { color: T.grid }, border: { display: false }, ticks: { callback: fmt || (v => chK(v)), maxTicksLimit: 5 } });
 const chX = { grid: { display: false }, border: { display: false } };
-function chTopLabels(T, fmt) { return { id: 'topLbl', afterDatasetsDraw(ch) { const c = ch.ctx; c.save(); c.fillStyle = T.tx; c.font = '500 10px sans-serif'; c.textAlign = 'center'; ch.getDatasetMeta(0).data.forEach((b, i) => { const t = fmt(ch.data.datasets[0].data[i], i); if (t) c.fillText(t, b.x, b.y - 5); }); c.restore(); } }; }
+function chTopLabels(T, fmt) { return { id: 'topLbl', afterDatasetsDraw(ch) { const c = ch.ctx; c.save(); c.fillStyle = T.tx; c.font = '500 14px sans-serif'; c.textAlign = 'center'; let lr = -1e9; ch.getDatasetMeta(0).data.forEach((b, i) => { const t = fmt(ch.data.datasets[0].data[i], i); if (!t) return; const w = c.measureText(t).width; if (i > 0 && b.x - w / 2 < lr + 3) return; lr = b.x + w / 2; c.fillText(t, b.x, b.y - 5); }); c.restore(); } }; }
 function chLegend(chart, boxId) {
   const el = document.getElementById(boxId); if (!el) return;
   el.innerHTML = chart.data.datasets.map((s, i) => `<button type="button" data-i="${i}"><i style="background:${s.backgroundColor}"></i>${escHtml(s.label)}</button>`).join('');
@@ -2161,7 +2164,7 @@ function renderAnalysis() {
   const stackOpts = { ...base, plugins: { legend: { display: false }, tooltip: { ...chTip(T), itemSort: (a, b) => b.datasetIndex - a.datasetIndex, callbacks: { label: c => c.dataset.label + ': ' + chR(c.parsed.y), footer: it => 'Total: ' + chR(it.reduce((s, i) => s + i.parsed.y, 0)) } } }, scales: { x: { stacked: true, ...chX }, y: { stacked: true, ...chY(T) } } };
   const dsStyle = { borderColor: T.surf, borderWidth: 1, borderSkipped: false, maxBarThickness: 44, borderRadius: 3 };
   const avgR = Math.round(avgRate * 10) / 10;
-  const rateLbl = { id: 'rateLbl', afterDatasetsDraw(ch) { const c = ch.ctx; c.save(); c.fillStyle = T.tx; c.font = '500 10px sans-serif'; c.textAlign = 'center'; ch.getDatasetMeta(0).data.forEach((b, i) => { const v = rate[i]; if (v === null) return; c.fillText(Math.round(v) + '%', b.x, v >= 0 ? b.y - 5 : b.y + 13); }); c.restore(); } };
+  const rateLbl = { id: 'rateLbl', afterDatasetsDraw(ch) { const c = ch.ctx; c.save(); c.fillStyle = T.tx; c.font = '500 14px sans-serif'; c.textAlign = 'center'; let lr = -1e9; ch.getDatasetMeta(0).data.forEach((b, i) => { const v = rate[i]; if (v === null) return; const t = Math.round(v) + '%', w = c.measureText(t).width; if (b.x - w / 2 < lr + 3) return; lr = b.x + w / 2; c.fillText(t, b.x, v >= 0 ? b.y - 5 : b.y + 17); }); c.restore(); } };
   chMk('an_c7', { type: 'bar', data: { labels: ms.map(x => x.label), datasets: [
     { type: 'bar', data: rate, borderRadius: 5, borderSkipped: false, maxBarThickness: 28, backgroundColor: rate.map(v => (v !== null && v < 0 ? T.OR : T.GN)) },
     { type: 'line', data: ms.map(() => avgR), borderColor: T.tx, borderWidth: 1.2, borderDash: [6, 4], pointRadius: 0, pointHoverRadius: 0 }] }, plugins: [rateLbl],
@@ -2224,16 +2227,16 @@ function renderParcelamentosCharts() {
     + `<div class="an-grid" style="margin-bottom:12px">${chCard('Total de parcelas por mês', 'Valores em R$ mil. O mês exibido está em destaque', 'pc_a', 220)}${chCard('O que termina em cada mês', 'Parcela mensal liberada e quantos parcelamentos acabam' + (later.length ? '. Depois de ' + lbl[12] + ': ' + later.length + ' parcelamento(s), até ' + lastLbl : ''), 'pc_c', 220)}</div>`
     + `<div class="an-grid" style="margin-bottom:16px">${chCard('Quem pesa mais no que falta pagar', 'Passe o mouse para ver valor e percentual', 'pc_b', Math.max(200, bl.length * 30 + 20))}${chCard('Peso das parcelas sobre a renda', 'Percentual da receita do mês. Laranja = acima de 30%. Meses futuros usam a projeção das receitas fixas', 'pc_d', Math.max(200, bl.length * 30 + 20))}</div>`;
   chMk('pc_a', { type: 'bar', data: { labels: lbl, datasets: [{ data: perMonth, borderRadius: 6, borderSkipped: false, maxBarThickness: 26, backgroundColor: perMonth.map((_, i) => i ? T.BL2 : T.BL), hoverBackgroundColor: T.BL }] }, plugins: [chTopLabels(T, v => chK(v))],
-    options: { ...base, layout: { padding: { top: 14 } }, plugins: { legend: { display: false }, tooltip: { ...chTip(T), callbacks: { label: c => chR(c.parsed.y) } } }, scales: { x: { ...chX, ticks: { font: { size: 10 }, maxRotation: 0 } }, y: chY(T) } } });
+    options: { ...base, layout: { padding: { top: 14 } }, plugins: { legend: { display: false }, tooltip: { ...chTip(T), callbacks: { label: c => chR(c.parsed.y) } } }, scales: { x: { ...chX, ticks: { font: { size: 14 }, maxRotation: 0 } }, y: chY(T) } } });
   chMk('pc_c', { type: 'bar', data: { labels: lbl, datasets: [{ data: ev, borderRadius: 6, borderSkipped: false, maxBarThickness: 26, backgroundColor: ev.map(v => v > 1000 ? T.GN : T.GN2), hoverBackgroundColor: T.GN }] }, plugins: [chTopLabels(T, (v, i) => (en[i] ? en[i] + 'x' : ''))],
-    options: { ...base, layout: { padding: { top: 14 } }, plugins: { legend: { display: false }, tooltip: { ...chTip(T), callbacks: { label: c => chR(c.parsed.y) + ' liberados', afterLabel: c => en[c.dataIndex] + ' parcelamento(s) terminam' } } }, scales: { x: { ...chX, ticks: { font: { size: 10 }, maxRotation: 0 } }, y: chY(T) } } });
-  const pctLbl = { id: 'pctLbl', afterDatasetsDraw(ch) { const c = ch.ctx; c.save(); c.fillStyle = T.tx; c.font = '500 10px sans-serif'; c.textBaseline = 'middle'; ch.getDatasetMeta(0).data.forEach((b, i) => c.fillText(chK(bv[i]) + ' mil · ' + Math.round(bv[i] / grand * 100) + '%', b.x + 6, b.y)); c.restore(); } };
+    options: { ...base, layout: { padding: { top: 14 } }, plugins: { legend: { display: false }, tooltip: { ...chTip(T), callbacks: { label: c => chR(c.parsed.y) + ' liberados', afterLabel: c => en[c.dataIndex] + ' parcelamento(s) terminam' } } }, scales: { x: { ...chX, ticks: { font: { size: 14 }, maxRotation: 0 } }, y: chY(T) } } });
+  const pctLbl = { id: 'pctLbl', afterDatasetsDraw(ch) { const c = ch.ctx; c.save(); c.fillStyle = T.tx; c.font = '500 14px sans-serif'; c.textBaseline = 'middle'; ch.getDatasetMeta(0).data.forEach((b, i) => c.fillText(chK(bv[i]) + ' mil · ' + Math.round(bv[i] / grand * 100) + '%', b.x + 6, b.y)); c.restore(); } };
   chMk('pc_b', { type: 'bar', data: { labels: bl, datasets: [{ data: bv, borderRadius: 5, borderSkipped: false, barThickness: 16, backgroundColor: bv.map((v, i) => (i === bv.length - 1 && outros > 0 ? T.GY : (i === 0 && v / grand > 0.3 ? T.OR : T.BL))) }] }, plugins: [pctLbl],
-    options: { ...base, indexAxis: 'y', interaction: { mode: 'nearest', intersect: true }, layout: { padding: { right: 78 } }, plugins: { legend: { display: false }, tooltip: { ...chTip(T), callbacks: { label: c => chR(c.parsed.x) + ' (' + Math.round(c.parsed.x / grand * 100) + '% do total)' } } }, scales: { x: { display: false, grid: { display: false } }, y: { grid: { display: false }, border: { display: false }, ticks: { font: { size: 11 }, callback(v) { const t = this.getLabelForValue(v); const n = this.chart.width < 420 ? 15 : 22; return t.length > n ? t.slice(0, n - 1) + '…' : t; } } } } } });
+    options: { ...base, indexAxis: 'y', interaction: { mode: 'nearest', intersect: true }, layout: { padding: { right: 112 } }, plugins: { legend: { display: false }, tooltip: { ...chTip(T), callbacks: { label: c => chR(c.parsed.x) + ' (' + Math.round(c.parsed.x / grand * 100) + '% do total)' } } }, scales: { x: { display: false, grid: { display: false } }, y: { grid: { display: false }, border: { display: false }, ticks: { font: { size: 14 }, callback(v) { const t = this.getLabelForValue(v); const n = this.chart.width < 420 ? 11 : 20; return t.length > n ? t.slice(0, n - 1) + '…' : t; } } } } } });
   chMk('pc_d', { type: 'line', data: { labels: lbl, datasets: [
     { data: pct, fill: true, tension: .35, borderWidth: 2.5, pointRadius: 3, pointHoverRadius: 6, spanGaps: false, pointBackgroundColor: pct.map(v => (v !== null && v > 30 ? T.OR : T.GN)), borderColor: T.GN, backgroundColor: 'rgba(255,159,10,.08)', segment: { borderColor: c => (c.p1.parsed.y > 30 ? T.OR : T.GN) } },
     { data: lbl.map(() => 30), borderColor: T.tx, borderWidth: 1.2, borderDash: [6, 4], pointRadius: 0, pointHoverRadius: 0 }] },
-    options: { ...base, plugins: { legend: { display: false }, tooltip: { ...chTip(T), filter: i => i.datasetIndex === 0, callbacks: { label: c => c.parsed.y.toLocaleString('pt-BR') + '% da renda' } } }, scales: { x: { ...chX, ticks: { font: { size: 10 }, maxRotation: 0 } }, y: { ...chY(T, v => v + '%'), min: 0 } } } });
+    options: { ...base, plugins: { legend: { display: false }, tooltip: { ...chTip(T), filter: i => i.datasetIndex === 0, callbacks: { label: c => c.parsed.y.toLocaleString('pt-BR') + '% da renda' } } }, scales: { x: { ...chX, ticks: { font: { size: 14 }, maxRotation: 0 } }, y: { ...chY(T, v => v + '%'), min: 0 } } } });
 }
 
 function renderDashboardTab(tab) {
@@ -2356,93 +2359,109 @@ function getChartColors() {
   };
 }
 
+function fixedProjection(y, m, type) {
+  const ym = y + '-' + String(m + 1).padStart(2, '0');
+  const groups = {};
+  S.transactions.filter(t => t.recurrence_group_id && t.type === type).forEach(t => { (groups[t.recurrence_group_id] = groups[t.recurrence_group_id] || []).push(t); });
+  let tot = 0;
+  Object.entries(groups).forEach(([gid, arr]) => {
+    if (!arr.some(t => t.recurrence === 'fixed')) return;
+    if (arr.some(t => (t.due_date || '').startsWith(ym))) return;
+    const first = arr.map(t => t.due_date.slice(0, 7)).sort()[0];
+    if (ym < first) return;
+    const mk = serieMarks(gid);
+    if (mk.skip.has(ym) || (mk.end && ym >= mk.end)) return;
+    tot += parseFloat(arr.slice().sort((x, z) => z.due_date.localeCompare(x.due_date))[0].amount) || 0;
+  });
+  return tot;
+}
+function rvData(n) {
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const d = new Date(S.currentDate.getFullYear(), S.currentDate.getMonth() + i, 1);
+    const y = d.getFullYear(), m = d.getMonth(), t = getMonthTransactions(y, m);
+    const rec = anSum(t.filter(x => x.type === 'income')) + fixedProjection(y, m, 'income');
+    const des = anSum(t.filter(x => x.type === 'expense')) + fixedProjection(y, m, 'expense');
+    out.push({ y, m, rec, des, sal: rec - des, label: MONTHS[m].slice(0, 3) + (m === 0 ? '/' + String(y).slice(2) : '') });
+  }
+  return out;
+}
+const rvKm = v => (Math.abs(v) / 1000).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+function rvRR(c, x, y, w, h, r) { c.beginPath(); if (c.roundRect) c.roundRect(x, y, w, h, r); else c.rect(x, y, w, h); }
+S.rvN = S.rvN || 12;
+function rvXTicks(D) {
+  return { maxRotation: 0, padding: 6, autoSkip: false, callback(v, i) {
+    const k = this.chart.width < 420 ? 3 : (D.length > 6 ? 2 : 1), lab = D[i].label;
+    if (lab.includes('/')) return lab;
+    if (i === 0 && !(k === 3 && D.length > 1 && D[1].label.includes('/'))) return lab;
+    const dist = Math.min(...D.map((d, j) => (d.label.includes('/') ? Math.abs(j - i) : 99)));
+    return i % k === 0 && dist >= (k === 1 ? 1 : 2) ? lab : '';
+  } };
+}
+function setRvN(n) { S.rvN = n; renderBarChart(); }
+
 function renderBarChart() {
-  const container = document.getElementById('barChartContainer');
-  const cc = getChartColors();
-  const months = [];
-  for (let i = 0; i <= 5; i++) { const d = new Date(S.currentDate); d.setMonth(d.getMonth()+i); months.push({month:d.getMonth(),year:d.getFullYear()}); }
-  let maxVal = 1;
-  const data = months.map(m => {
-    const t = getMonthTransactions(m.year, m.month);
-    const inc = t.filter(x => x.type==='income').reduce((s,x) => s+parseFloat(x.amount),0);
-    const exp = t.filter(x => x.type==='expense').reduce((s,x) => s+parseFloat(x.amount),0);
-    maxVal = Math.max(maxVal, inc, exp);
-    return {...m, inc, exp};
-  });
-  const W=500,H=200,padT=10,padB=30,padL=10,padR=10;
-  const chartH=H-padT-padB, barGroupW=(W-padL-padR)/data.length, barW=barGroupW*0.3, gap=4;
-  let svg = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">`;
-  data.forEach((d,i) => {
-    const x = padL + i*barGroupW + barGroupW/2;
-    const incH = maxVal>0?(d.inc/maxVal)*chartH:0;
-    const expH = maxVal>0?(d.exp/maxVal)*chartH:0;
-    const y0 = padT+chartH;
-    svg += `<rect x="${x-barW-gap/2}" y="${y0-incH}" width="${barW}" height="${incH}" rx="4" fill="#30D158" opacity="0.85"/>`;
-    svg += `<rect x="${x+gap/2}" y="${y0-expH}" width="${barW}" height="${expH}" rx="4" fill="#FF453A" opacity="0.85"/>`;
-    svg += `<text x="${x}" y="${H-8}" text-anchor="middle" fill="${cc.text}" font-size="11" font-family="Inter,sans-serif">${MONTHS[d.month].substring(0,3)}</text>`;
-  });
-  svg += '</svg>';
-  container.innerHTML = svg;
+  const box = document.getElementById('rvBody'); if (!box) return;
+  chKillAll('rv_');
+  const N = S.rvN || 12;
+  document.querySelectorAll('#rvSeg button').forEach(b => b.classList.toggle('active', +b.dataset.n === N));
+  if (typeof Chart === 'undefined') { box.innerHTML = chNoLib; return; }
+  const D = rvData(N), T = chTheme(), base = chBase(T), light = document.body.classList.contains('theme-light');
+  const GNt = light ? '#1f9d45' : '#30D158', RDt = light ? '#d6372e' : '#FF6A62';
+  const M = Math.max(1000, Math.ceil(Math.max(...D.map(d => Math.abs(d.sal))) * 1.5 / 500) * 500);
+  const sum = f => D.reduce((a, d) => a + f(d), 0), tr = sum(d => d.rec), td = sum(d => d.des), neg = D.filter(d => d.sal < 0).length;
+  box.innerHTML = `<div class="cv" style="height:340px"><canvas id="rv_c" role="img" aria-label="Receitas e despesas dos próximos ${N} meses: as colunas se encontram na altura do saldo de cada mês."></canvas></div>`
+    + `<div class="an-kpis" style="margin:12px 0 0;grid-template-columns:repeat(auto-fit,minmax(140px,1fr))"><div><span>Receitas</span><b>${chR(tr)}</b></div><div><span>Despesas</span><b>${chR(td)}</b></div><div><span>${tr >= td ? 'Sobrou' : 'Faltou'}</span><b style="color:var(${tr >= td ? '--green-light' : '--red'})">${chR(Math.abs(tr - td))}</b></div><div><span>Meses no vermelho</span><b>${neg} de ${N}</b></div></div>`;
+  const band = { id: 'rvBand', beforeDatasetsDraw(ch) { const m = ch.getDatasetMeta(0).data[0]; if (!m) return; const a = ch.chartArea, w = ch.scales.x.width / D.length, c = ch.ctx; c.save(); c.fillStyle = 'rgba(10,132,255,.09)'; rvRR(c, m.x - w / 2 + 2, a.top, w - 4, a.bottom - a.top, 10); c.fill(); c.restore(); } };
+  const draw = { id: 'rvDraw', afterDatasetsDraw(ch) {
+    const c = ch.ctx, y = ch.scales.y, a = ch.chartArea, md = ch.getDatasetMeta(0).data, step = ch.scales.x.width / D.length;
+    c.save(); c.textAlign = 'center';
+    const y0 = y.getPixelForValue(0); c.strokeStyle = T.tx; c.globalAlpha = .6; c.lineWidth = 1.5; c.beginPath(); c.moveTo(a.left, y0); c.lineTo(a.right, y0); c.stroke(); c.globalAlpha = 1;
+    let lastR = -1e9;
+    md.forEach((b, i) => {
+      const d = D[i], ym = y.getPixelForValue(d.sal);
+      c.font = '500 14px sans-serif'; c.fillStyle = '#fff'; c.textBaseline = 'alphabetic';
+      const tD = rvKm(d.des), tR = rvKm(d.rec);
+      if (ym - a.top > 30 && c.measureText(tD).width + 4 <= b.width) c.fillText(tD, b.x, a.top + 19);
+      if (a.bottom - ym > 30 && c.measureText(tR).width + 4 <= b.width) c.fillText(tR, b.x, a.bottom - 10);
+      const pos = d.sal >= 0, sg = pos ? '+' : '-', col = pos ? GNt : RDt;
+      c.font = '600 14px sans-serif';
+      let t = sg + Math.abs(Math.round(d.sal)).toLocaleString('pt-BR'), w = c.measureText(t).width + 14;
+      if (w > step - 4) { t = sg + rvKm(d.sal); w = c.measureText(t).width + 8; }
+      if (i > 0 && b.x - w / 2 < lastR + 3) return;
+      lastR = b.x + w / 2;
+      c.fillStyle = T.surf; c.strokeStyle = col; c.lineWidth = 1.5; rvRR(c, b.x - w / 2, ym - 12, w, 24, 12); c.fill(); c.stroke();
+      c.fillStyle = col; c.textBaseline = 'middle'; c.fillText(t, b.x, ym + 1);
+    });
+    c.restore(); } };
+  chMk('rv_c', { type: 'bar', data: { labels: D.map(d => d.label), datasets: [
+    { label: 'Despesas', data: D.map(d => [d.sal, M]), grouped: false, backgroundColor: T.RD, hoverBackgroundColor: T.RD, borderRadius: { topLeft: 9, topRight: 9 }, borderSkipped: false, maxBarThickness: 36 },
+    { label: 'Receitas', data: D.map(d => [-M, d.sal]), grouped: false, backgroundColor: T.GN, hoverBackgroundColor: T.GN, borderRadius: { bottomLeft: 9, bottomRight: 9 }, borderSkipped: false, maxBarThickness: 36 }] },
+    plugins: [band, draw],
+    options: { ...base, layout: { padding: { top: 4, bottom: 4 } }, plugins: { legend: { display: false }, tooltip: { ...chTip(T), callbacks: {
+      label: c => c.dataset.label + ': ' + chR(c.datasetIndex ? D[c.dataIndex].rec : D[c.dataIndex].des),
+      footer: it => { const d = D[it[0].dataIndex]; return (d.sal >= 0 ? 'Sobrou ' : 'Faltou ') + chR(Math.abs(d.sal)) + (d.rec > 0 ? ' (' + Math.round(d.des / d.rec * 100) + '% da receita gasta)' : ''); } } } },
+      scales: { x: { ...chX, ticks: rvXTicks(D) }, y: { min: -M, max: M, border: { display: false }, grid: { color: T.grid }, ticks: { maxTicksLimit: 7, callback: v => (v === 0 ? '0' : (v > 0 ? '+' : '-') + (Math.abs(v) / 1000).toLocaleString('pt-BR') + ' mil') } } } } });
 }
 
 function renderCashFlowChart() {
-  const flowEl = document.getElementById('barCashFlow');
-  const cc = getChartColors();
-  const flowMonths = [];
-  for (let i = 0; i <= 5; i++) { const d = new Date(S.currentDate); d.setMonth(d.getMonth()+i); flowMonths.push({month:d.getMonth(),year:d.getFullYear()}); }
-  const flowData = flowMonths.map(m => {
-    const t = getMonthTransactions(m.year, m.month);
-    const inc = t.filter(x => x.type==='income').reduce((s,x) => s+parseFloat(x.amount),0);
-    const exp = t.filter(x => x.type==='expense').reduce((s,x) => s+parseFloat(x.amount),0);
-    return {...m, flow: inc - exp};
-  });
-  const fW=500, fH=200, fPadL=40, fPadR=40, fPadT=30, fPadB=30;
-  const fChartW=fW-fPadL-fPadR, fChartH=fH-fPadT-fPadB;
-  const fMin = Math.min(0, ...flowData.map(d=>d.flow));
-  const fMax = Math.max(0, ...flowData.map(d=>d.flow));
-  const fRange = fMax - fMin || 1;
-  const fStepX = fChartW / Math.max(flowData.length - 1, 1);
-  const fZeroY = fPadT + (fMax / fRange) * fChartH;
-  function fmtFlow(v) {
-    const sign = v >= 0 ? '+' : '-';
-    return sign + Math.abs(Math.round(v)).toLocaleString('pt-BR');
-  }
-  let fSvg = `<svg viewBox="0 0 ${fW} ${fH}" xmlns="http://www.w3.org/2000/svg">`;
-  fSvg += `<line x1="${fPadL}" y1="${fZeroY}" x2="${fW-fPadR}" y2="${fZeroY}" stroke="${cc.axis}" stroke-width="1" stroke-dasharray="4 3"/>`;
-  const pts = flowData.map((d, i) => {
-    const x = fPadL + i * fStepX;
-    const y = fPadT + ((fMax - d.flow) / fRange) * fChartH;
-    return {x, y};
-  });
-  const green = '#30D158';
-  const red = '#FF453A';
-  for (let i = 0; i < pts.length - 1; i++) {
-    const valA = flowData[i].flow, valB = flowData[i+1].flow;
-    const colA = valA >= 0 ? green : red;
-    const colB = valB >= 0 ? green : red;
-    const xA = pts[i].x, yA = pts[i].y, xB = pts[i+1].x, yB = pts[i+1].y;
-    if (colA === colB) {
-      fSvg += `<line x1="${xA}" y1="${yA}" x2="${xB}" y2="${yB}" stroke="${colA}" stroke-width="2.5" stroke-linejoin="round"/>`;
-      fSvg += `<polygon points="${xA},${yA} ${xB},${yB} ${xB},${fZeroY} ${xA},${fZeroY}" fill="${colA}" opacity="0.1"/>`;
-    } else {
-      const frac = (0 - valA) / (valB - valA);
-      const cx = xA + frac * (xB - xA);
-      fSvg += `<line x1="${xA}" y1="${yA}" x2="${cx}" y2="${fZeroY}" stroke="${colA}" stroke-width="2.5" stroke-linejoin="round"/>`;
-      fSvg += `<polygon points="${xA},${yA} ${cx},${fZeroY} ${xA},${fZeroY}" fill="${colA}" opacity="0.1"/>`;
-      fSvg += `<line x1="${cx}" y1="${fZeroY}" x2="${xB}" y2="${yB}" stroke="${colB}" stroke-width="2.5" stroke-linejoin="round"/>`;
-      fSvg += `<polygon points="${cx},${fZeroY} ${xB},${yB} ${xB},${fZeroY}" fill="${colB}" opacity="0.1"/>`;
-    }
-  }
-  pts.forEach((p, i) => {
-    const d = flowData[i];
-    const dotColor = d.flow >= 0 ? green : red;
-    fSvg += `<circle cx="${p.x}" cy="${p.y}" r="4" fill="${cc.dotBg}" stroke="${dotColor}" stroke-width="2"/>`;
-    const valColor = d.flow >= 0 ? green : red;
-    fSvg += `<text x="${p.x}" y="${p.y - 10}" text-anchor="middle" fill="${valColor}" font-size="11" font-weight="600" font-family="Inter,sans-serif">${fmtFlow(d.flow)}</text>`;
-    fSvg += `<text x="${p.x}" y="${fH-8}" text-anchor="middle" fill="${cc.text}" font-size="10" font-family="Inter,sans-serif">${MONTHS[d.month].substring(0,3)}</text>`;
-  });
-  fSvg += '</svg>';
-  flowEl.innerHTML = `<span style="font-size:11px;color:var(--text-tertiary);font-weight:500">Próximos 6 meses</span>${fSvg}`;
+  const el = document.getElementById('barCashFlow'); if (!el) return;
+  chKillAll('cf_');
+  if (typeof Chart === 'undefined') { el.innerHTML = chNoLib; return; }
+  const D = rvData(12), T = chTheme(), base = chBase(T), light = document.body.classList.contains('theme-light');
+  const GNt = light ? '#1f9d45' : '#30D158', RDt = light ? '#d6372e' : '#FF6A62';
+  el.innerHTML = '<div class="an-note" style="margin:0 0 6px">Saldo de cada mês (receitas menos despesas), em R$ mil. Próximos 12 meses, com projeção das fixas.</div><div class="cv" style="height:340px"><canvas id="cf_c" role="img" aria-label="Saldo de caixa dos próximos 12 meses"></canvas></div>';
+  const grad = (ctx, a) => { const ch = ctx.chart, ar = ch.chartArea; if (!ar) return T.GN; const y = ch.scales.y; const z = Math.min(1, Math.max(0, (y.getPixelForValue(0) - ar.top) / (ar.bottom - ar.top))); const g = ch.ctx.createLinearGradient(0, ar.top, 0, ar.bottom); g.addColorStop(0, a ? 'rgba(48,209,88,.16)' : T.GN); g.addColorStop(z, a ? 'rgba(48,209,88,.16)' : T.GN); g.addColorStop(z, a ? 'rgba(255,69,58,.16)' : T.RD); g.addColorStop(1, a ? 'rgba(255,69,58,.16)' : T.RD); return g; };
+  const lbl = { id: 'cfLbl', afterDatasetsDraw(ch) {
+    const c = ch.ctx, y = ch.scales.y, a = ch.chartArea, y0 = y.getPixelForValue(0);
+    c.save(); c.strokeStyle = T.tx; c.globalAlpha = .5; c.setLineDash([5, 4]); c.beginPath(); c.moveTo(a.left, y0); c.lineTo(a.right, y0); c.stroke(); c.setLineDash([]); c.globalAlpha = 1;
+    c.font = '600 14px sans-serif'; c.textAlign = 'center'; let lastR = -1e9;
+    ch.getDatasetMeta(0).data.forEach((p, i) => { const v = D[i].sal, t = (v >= 0 ? '+' : '-') + rvKm(v), w = c.measureText(t).width; if (i > 0 && p.x - w / 2 < lastR + 4) return; lastR = p.x + w / 2; const lo = (i === 0 || D[i - 1].sal > v) && (i === D.length - 1 || D[i + 1].sal > v) && !(i === 0 && D.length > 1 && D[1].sal <= v); const below = v < 0 || lo; c.fillStyle = v >= 0 ? GNt : RDt; c.fillText(t, Math.min(p.x, a.right - w / 2), below ? p.y + 21 : p.y - 11); });
+    c.restore(); } };
+  const mn = Math.min(0, ...D.map(d => d.sal)), mx = Math.max(0, ...D.map(d => d.sal)), pad = (mx - mn || 1000) * 0.15;
+  chMk('cf_c', { type: 'line', data: { labels: D.map(d => d.label), datasets: [{ label: 'Saldo', data: D.map(d => d.sal), borderWidth: 3, tension: .3, fill: 'origin', borderColor: c => grad(c, false), backgroundColor: c => grad(c, true), pointRadius: 4, pointHoverRadius: 6, pointBorderWidth: 2, pointBackgroundColor: T.surf, pointBorderColor: D.map(d => (d.sal >= 0 ? T.GN : T.RD)) }] }, plugins: [lbl],
+    options: { ...base, layout: { padding: { top: 10, bottom: 10, right: 14, left: 2 } }, plugins: { legend: { display: false }, tooltip: { ...chTip(T), callbacks: { label: c => 'Saldo: ' + (D[c.dataIndex].sal >= 0 ? '+' : '-') + chR(Math.abs(D[c.dataIndex].sal)), afterLabel: c => 'Receitas: ' + chR(D[c.dataIndex].rec) + ' | Despesas: ' + chR(D[c.dataIndex].des) } } },
+      scales: { x: { ...chX, ticks: rvXTicks(D) }, y: { border: { display: false }, grid: { color: T.grid }, min: mn - pad, max: mx + pad, ticks: { maxTicksLimit: 6, callback: v => (v === 0 ? '0' : (v > 0 ? '+' : '-') + (Math.abs(v) / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })) } } } } });
 }
 
 // ==========================================
