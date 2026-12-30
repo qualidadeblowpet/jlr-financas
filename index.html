@@ -2390,7 +2390,7 @@ const rvKm = v => (Math.abs(v) / 1000).toLocaleString('pt-BR', { minimumFraction
 function rvRR(c, x, y, w, h, r) { c.beginPath(); if (c.roundRect) c.roundRect(x, y, w, h, r); else c.rect(x, y, w, h); }
 S.rvN = S.rvN || 12;
 function rvXTicks(D) {
-  return { maxRotation: 0, padding: 6, autoSkip: false, callback(v, i) {
+  return { maxRotation: 0, padding: 6, autoSkip: false, font: { size: 12 }, callback(v, i) {
     const k = this.chart.width < 420 ? 3 : (D.length > 6 ? 2 : 1), lab = D[i].label;
     if (lab.includes('/')) return lab;
     if (i === 0 && !(k === 3 && D.length > 1 && D[1].label.includes('/'))) return lab;
@@ -2424,7 +2424,7 @@ function renderBarChart() {
       const tD = rvKm(d.des), tR = rvKm(d.rec);
       if (ym - a.top > 30 && c.measureText(tD).width + 4 <= b.width) c.fillText(tD, b.x, a.top + 19);
       if (a.bottom - ym > 30 && c.measureText(tR).width + 4 <= b.width) c.fillText(tR, b.x, a.bottom - 10);
-      const pos = d.sal >= 0, sg = pos ? '+' : '-', col = pos ? GNt : RDt;
+      const pos = d.sal >= 0, sg = pos ? '' : '-', col = pos ? GNt : RDt;
       c.font = '600 14px sans-serif';
       let t = sg + Math.abs(Math.round(d.sal)).toLocaleString('pt-BR'), w = c.measureText(t).width + 14;
       if (w > step - 4) { t = sg + rvKm(d.sal); w = c.measureText(t).width + 8; }
@@ -2441,7 +2441,7 @@ function renderBarChart() {
     options: { ...base, layout: { padding: { top: 4, bottom: 4 } }, plugins: { legend: { display: false }, tooltip: { ...chTip(T), callbacks: {
       label: c => c.dataset.label + ': ' + chR(c.datasetIndex ? D[c.dataIndex].rec : D[c.dataIndex].des),
       footer: it => { const d = D[it[0].dataIndex]; return (d.sal >= 0 ? 'Sobrou ' : 'Faltou ') + chR(Math.abs(d.sal)) + (d.rec > 0 ? ' (' + Math.round(d.des / d.rec * 100) + '% da receita gasta)' : ''); } } } },
-      scales: { x: { ...chX, ticks: rvXTicks(D) }, y: { min: -M, max: M, border: { display: false }, grid: { color: T.grid }, ticks: { maxTicksLimit: 7, callback: v => (v === 0 ? '0' : (v > 0 ? '+' : '-') + (Math.abs(v) / 1000).toLocaleString('pt-BR') + ' mil') } } } } });
+      scales: { x: { ...chX, ticks: rvXTicks(D) }, y: { min: -M, max: M, border: { display: false }, grid: { color: T.grid }, ticks: { display: false } } } } });
 }
 
 function renderCashFlowChart() {
@@ -2456,12 +2456,12 @@ function renderCashFlowChart() {
     const c = ch.ctx, y = ch.scales.y, a = ch.chartArea, y0 = y.getPixelForValue(0);
     c.save(); c.strokeStyle = T.tx; c.globalAlpha = .5; c.setLineDash([5, 4]); c.beginPath(); c.moveTo(a.left, y0); c.lineTo(a.right, y0); c.stroke(); c.setLineDash([]); c.globalAlpha = 1;
     c.font = '600 14px sans-serif'; c.textAlign = 'center'; let lastR = -1e9;
-    ch.getDatasetMeta(0).data.forEach((p, i) => { const v = D[i].sal, t = (v >= 0 ? '+' : '-') + rvKm(v), w = c.measureText(t).width; if (i > 0 && p.x - w / 2 < lastR + 4) return; lastR = p.x + w / 2; const lo = (i === 0 || D[i - 1].sal > v) && (i === D.length - 1 || D[i + 1].sal > v) && !(i === 0 && D.length > 1 && D[1].sal <= v); const below = v < 0 || lo; c.fillStyle = v >= 0 ? GNt : RDt; c.fillText(t, Math.min(p.x, a.right - w / 2), below ? p.y + 21 : p.y - 11); });
+    ch.getDatasetMeta(0).data.forEach((p, i) => { const v = D[i].sal, t = (v >= 0 ? '' : '-') + rvKm(v), w = c.measureText(t).width; if (i > 0 && p.x - w / 2 < lastR + 4) return; lastR = p.x + w / 2; const lo = (i === 0 || D[i - 1].sal > v) && (i === D.length - 1 || D[i + 1].sal > v) && !(i === 0 && D.length > 1 && D[1].sal <= v); const below = v < 0 || lo; c.fillStyle = v >= 0 ? GNt : RDt; c.fillText(t, Math.min(p.x, a.right - w / 2), below ? p.y + 21 : p.y - 11); });
     c.restore(); } };
   const mn = Math.min(0, ...D.map(d => d.sal)), mx = Math.max(0, ...D.map(d => d.sal)), pad = (mx - mn || 1000) * 0.15;
   chMk('cf_c', { type: 'line', data: { labels: D.map(d => d.label), datasets: [{ label: 'Saldo', data: D.map(d => d.sal), borderWidth: 3, tension: .3, fill: 'origin', borderColor: c => grad(c, false), backgroundColor: c => grad(c, true), pointRadius: 4, pointHoverRadius: 6, pointBorderWidth: 2, pointBackgroundColor: T.surf, pointBorderColor: D.map(d => (d.sal >= 0 ? T.GN : T.RD)) }] }, plugins: [lbl],
-    options: { ...base, layout: { padding: { top: 10, bottom: 10, right: 14, left: 2 } }, plugins: { legend: { display: false }, tooltip: { ...chTip(T), callbacks: { label: c => 'Saldo: ' + (D[c.dataIndex].sal >= 0 ? '+' : '-') + chR(Math.abs(D[c.dataIndex].sal)), afterLabel: c => 'Receitas: ' + chR(D[c.dataIndex].rec) + ' | Despesas: ' + chR(D[c.dataIndex].des) } } },
-      scales: { x: { ...chX, ticks: rvXTicks(D) }, y: { border: { display: false }, grid: { color: T.grid }, min: mn - pad, max: mx + pad, ticks: { maxTicksLimit: 6, callback: v => (v === 0 ? '0' : (v > 0 ? '+' : '-') + (Math.abs(v) / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })) } } } } });
+    options: { ...base, layout: { padding: { top: 10, bottom: 10, right: 14, left: 2 } }, plugins: { legend: { display: false }, tooltip: { ...chTip(T), callbacks: { label: c => 'Saldo: ' + (D[c.dataIndex].sal >= 0 ? '' : '-') + chR(Math.abs(D[c.dataIndex].sal)), afterLabel: c => 'Receitas: ' + chR(D[c.dataIndex].rec) + ' | Despesas: ' + chR(D[c.dataIndex].des) } } },
+      scales: { x: { ...chX, ticks: rvXTicks(D) }, y: { border: { display: false }, grid: { color: T.grid }, min: mn - pad, max: mx + pad, ticks: { display: false } } } } });
 }
 
 // ==========================================
