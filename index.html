@@ -2209,7 +2209,7 @@ function renderParcelamentosCharts() {
     arr.sort((a, b) => parcMonthKey(a).localeCompare(parcMonthKey(b)));
     const last = arr[arr.length - 1];
     const name = String(arr[0].description || '').replace(/\s*[-–(]*\s*parcela\s+\d+\s*(?:\/|de)\s*\d+\s*\)?/i, '').replace(/\s*-?\s*\d+\s*\/\s*\d+\s*$/, '').trim() || 'Sem descrição';
-    return { name: name + (last.installment_total ? ' (' + last.installment_total + 'x)' : ''), total: anSum(arr), end: parcMonthKey(last), lastAmt: parseFloat(last.amount) || 0 };
+    return { name, rem: arr.length, total: anSum(arr), end: parcMonthKey(last), lastAmt: parseFloat(last.amount) || 0 };
   });
   const grand = list.reduce((s, g) => s + g.total, 0);
   const m13 = anMonths(0, 13), keyOf = x => x.y + '-' + String(x.m + 1).padStart(2, '0');
@@ -2222,7 +2222,7 @@ function renderParcelamentosCharts() {
   const later = list.filter(g => g.end > keyOf(m13[12]));
   const sorted = list.slice().sort((a, b) => b.total - a.total);
   const topB = sorted.slice(0, 8), outros = sorted.slice(8).reduce((s, g) => s + g.total, 0);
-  const bl = topB.map(g => g.name).concat(outros > 0 ? ['Outros ' + (sorted.length - 8) + ' itens'] : []);
+  const bl = topB.map(g => g.name + '\u0001' + g.rem).concat(outros > 0 ? ['Outros ' + (sorted.length - 8) + ' itens'] : []);
   const bv = topB.map(g => g.total).concat(outros > 0 ? [outros] : []);
   const pct = m13.map((x, i) => { const inc = parcIncome(x.y, x.m); return inc > 0 ? Math.round(perMonth[i] / inc * 1000) / 10 : null; });
   host.innerHTML = `<div class="an-kpis"><div><span>Total ainda a pagar</span><b>${fmt(grand)}</b></div><div><span>Parcelamentos ativos</span><b>${list.length}</b></div><div><span>Parcelas do mês</span><b>${fmt(perMonth[0])}</b></div><div><span>Quita tudo em</span><b>${lastLbl}</b></div></div>`
@@ -2234,7 +2234,7 @@ function renderParcelamentosCharts() {
     options: { ...base, layout: { padding: { top: 14 } }, plugins: { legend: { display: false }, tooltip: { ...chTip(T), callbacks: { label: c => chR(c.parsed.y) + ' liberados', afterLabel: c => en[c.dataIndex] + ' parcelamento(s) terminam' } } }, scales: { x: { ...chX, ticks: { font: { size: 14 }, maxRotation: 0 } }, y: chY(T) } } });
   const pctLbl = { id: 'pctLbl', afterDatasetsDraw(ch) { const c = ch.ctx; c.save(); c.fillStyle = T.tx; c.font = '500 14px sans-serif'; c.textBaseline = 'middle'; ch.getDatasetMeta(0).data.forEach((b, i) => c.fillText(chK(bv[i]) + ' mil · ' + Math.round(bv[i] / grand * 100) + '%', b.x + 6, b.y)); c.restore(); } };
   chMk('pc_b', { type: 'bar', data: { labels: bl, datasets: [{ data: bv, borderRadius: 5, borderSkipped: false, barThickness: 16, backgroundColor: bv.map((v, i) => (i === bv.length - 1 && outros > 0 ? T.GY : (i === 0 && v / grand > 0.3 ? T.OR : T.BL))) }] }, plugins: [pctLbl],
-    options: { ...base, indexAxis: 'y', interaction: { mode: 'nearest', intersect: true }, layout: { padding: { right: 112 } }, plugins: { legend: { display: false }, tooltip: { ...chTip(T), callbacks: { label: c => chR(c.parsed.x) + ' (' + Math.round(c.parsed.x / grand * 100) + '% do total)' } } }, scales: { x: { display: false, grid: { display: false } }, y: { grid: { display: false }, border: { display: false }, ticks: { font: { size: 14 }, callback(v) { const t = this.getLabelForValue(v); const n = this.chart.width < 420 ? 11 : 20; return t.length > n ? t.slice(0, n - 1) + '…' : t; } } } } } });
+    options: { ...base, indexAxis: 'y', interaction: { mode: 'nearest', intersect: true }, layout: { padding: { right: 112 } }, plugins: { legend: { display: false }, tooltip: { ...chTip(T), callbacks: { title: it => { const [nm, rem] = bl[it[0].dataIndex].split('\u0001'); return rem === undefined ? nm : nm + ' - faltam ' + rem + 'x'; }, label: c => chR(c.parsed.x) + ' (' + Math.round(c.parsed.x / grand * 100) + '% do total)' } } }, scales: { x: { display: false, grid: { display: false } }, y: { grid: { display: false }, border: { display: false }, ticks: { font: { size: 14 }, callback(v) { const [nm, rem] = this.getLabelForValue(v).split('\u0001'); if (rem === undefined) return nm; const n = this.chart.width < 420 ? 6 : 20; return (nm.length > n ? nm.slice(0, n - 1).trimEnd() + '…' : nm) + ' - ' + rem + 'x'; } } } } } });
   chMk('pc_d', { type: 'line', data: { labels: lbl, datasets: [
     { data: pct, fill: true, tension: .35, borderWidth: 2.5, pointRadius: 3, pointHoverRadius: 6, spanGaps: false, pointBackgroundColor: pct.map(v => (v !== null && v > 30 ? T.OR : T.GN)), borderColor: T.GN, backgroundColor: 'rgba(255,159,10,.08)', segment: { borderColor: c => (c.p1.parsed.y > 30 ? T.OR : T.GN) } },
     { data: lbl.map(() => 30), borderColor: T.tx, borderWidth: 1.2, borderDash: [6, 4], pointRadius: 0, pointHoverRadius: 0 }] },
